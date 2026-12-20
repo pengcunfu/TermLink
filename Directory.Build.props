@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- 本机构建不做 NuGet 漏洞审计（离线/镜像环境会拖慢还原并刷 NU1900）；CI 上保留。 -->
+  <PropertyGroup>
+    <NuGetAudit Condition="'$(CI)' != 'true'">false</NuGetAudit>
+  </PropertyGroup>
+
+</Project>

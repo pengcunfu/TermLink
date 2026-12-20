@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>TermLink.Core</RootNamespace>
+    <AssemblyName>TermLink.Core</AssemblyName>
+    <Description>TermLink 服务层：会话、凭据保险箱、known_hosts 与 SSH 连接。</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+  </ItemGroup>
+
+</Project>

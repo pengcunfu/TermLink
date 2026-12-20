@@ -1,0 +1,68 @@
+/* Element Plus 变量映射到当前主题 */
+html.dark,
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: var(--accent-hover);
+  --el-color-primary-light-5: #2c6f9e;
+  --el-color-primary-light-7: #234f70;
+  --el-color-primary-light-8: #1d3f59;
+  --el-color-primary-light-9: #172f42;
+  --el-color-primary-dark-2: #0b5486;
+  --el-color-success: var(--green);
+  --el-color-warning: var(--yellow);
+  --el-color-danger: var(--red);
+  --el-color-error: var(--red);
+  --el-bg-color: var(--bg-panel);
+  --el-bg-color-page: var(--bg-editor);
+  --el-bg-color-overlay: var(--bg-panel-2);
+  --el-fill-color-blank: var(--bg-panel);
+  --el-fill-color: var(--bg-panel-2);
+  --el-fill-color-light: var(--bg-hover);
+  --el-fill-color-lighter: var(--bg-panel-2);
+  --el-fill-color-dark: var(--bg-panel-2);
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: var(--text-dim);
+  --el-text-color-secondary: var(--text-muted);
+  --el-text-color-placeholder: var(--text-muted);
+  --el-border-color: var(--border-strong);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: var(--border);
+  --el-border-color-extra-light: var(--border-subtle);
+  --el-border-color-dark: var(--border-strong);
+  --el-mask-color: rgba(8, 10, 14, 0.6);
+}
+
+html[data-theme='light'] {
+  color-scheme: light;
+  --el-color-primary: var(--accent);
+  --el-color-primary-light-3: var(--accent-hover);
+  --el-color-primary-light-5: #2e82cc;
+  --el-color-primary-light-7: #7db6e6;
+  --el-color-primary-light-8: #aecfef;
+  --el-color-primary-light-9: #d9e9f8;
+  --el-color-primary-dark-2: #004a8f;
+  --el-color-success: var(--green);
+  --el-color-warning: var(--yellow);
+  --el-color-danger: var(--red);
+  --el-color-error: var(--red);
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: var(--bg-sidebar);
+  --el-bg-color-overlay: #ffffff;
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color: var(--bg-panel-2);
+  --el-fill-color-light: var(--bg-hover);
+  --el-fill-color-lighter: var(--bg-sidebar);
+  --el-fill-color-dark: var(--bg-panel-2);
+  --el-text-color-primary: var(--text);
+  --el-text-color-regular: var(--text-dim);
+  --el-text-color-secondary: var(--text-muted);
+  --el-text-color-placeholder: var(--text-muted);
+  --el-border-color: var(--border-strong);
+  --el-border-color-light: var(--border);
+  --el-border-color-lighter: var(--border);
+  --el-border-color-extra-light: var(--border-subtle);
+  --el-border-color-dark: var(--border-strong);
+  --el-mask-color: rgba(255, 255, 255, 0.6);
+  --el-box-shadow-light: 0 2px 12px rgba(0, 0, 0, 0.12);
+}

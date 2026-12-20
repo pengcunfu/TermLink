@@ -1,0 +1,136 @@
+/* 主题调色板：默认深色（VS Code Dark+ 风格），html[data-theme='light'] 为浅色（VS Code Light+ 风格） */
+:root {
+  --titlebar-h: 38px;
+  --statusbar-h: 24px;
+  --radius: 6px;
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, 'Courier New', monospace;
+
+  /* ---- Dark+ ---- */
+  --bg-editor: #1e1e1e;
+  --bg-titlebar: #3c3c3c;
+  --bg-activity: #333333;
+  --bg-sidebar: #252526;
+  --bg-panel: #252526;
+  --bg-panel-2: #2d2d2d;
+  --bg-tab-bar: #252526;
+  --bg-input: #3c3c3c;
+  --bg-hover: #2a2d2e;
+  --bg-active: #37373d;
+  --bg-overlay: rgba(45, 45, 45, 0.97);
+  --border: #3c3c3c;
+  --border-subtle: #2b2b2b;
+  --border-strong: #4e4e4e;
+  --text: #cccccc;
+  --text-dim: #a9a9a9;
+  --text-muted: #7d7d7d;
+  --titlebar-text: #cccccc;
+  --titlebar-text-dim: #a9a9a9;
+  --tab-inactive-text: #969696;
+  --accent: #0e639c;
+  --accent-hover: #1177bb;
+  --accent-soft: rgba(14, 99, 156, 0.32);
+  /* 柔色选中背景（--accent-soft）上的文字色：深色主题下 --accent 过暗，需用亮蓝保证对比度 */
+  --accent-text: #4daafc;
+  --accent-border: rgba(0, 127, 212, 0.55);
+  --focus: #007fd4;
+  --on-accent: #ffffff;
+  --statusbar-bg: var(--bg-panel-2);
+  --statusbar-fg: var(--text-dim);
+  --statusbar-fg-strong: var(--text);
+  --statusbar-hover: rgba(255, 255, 255, 0.1);
+  --statusbar-border: var(--border-subtle);
+  --green: #73c991;
+  --red: #f14c4c;
+  --red-text: #f48771;
+  --yellow: #cca700;
+  --warn-bg: rgba(204, 167, 0, 0.16);
+  --warn-text: #e2c08d;
+  --purple: #b180d7;
+  --cyan: #4ec9b0;
+  --danger-soft: rgba(241, 76, 76, 0.18);
+  --scrollbar-thumb: #424242;
+  --scrollbar-thumb-hover: #4f4f4f;
+  --shadow: rgba(0, 0, 0, 0.45);
+  --media-checker-a: #2a2a2a;
+  --media-checker-b: #232323;
+  --terminal-bg: #1e1e1e;
+  --terminal-fg: #cccccc;
+  --icon-blue: #4f9cf9;
+  --icon-yellow: #e3b341;
+  --icon-green: #56d364;
+  --icon-cyan: #56d4dd;
+  --icon-purple: #c297ff;
+  --icon-pink: #f778ba;
+  --icon-red: #ff7b72;
+  --icon-gray: #8a93a6;
+  --btn-primary: #0e639c;
+  --btn-primary-hover: #1177bb;
+
+  /* 兼容旧变量名 */
+  --bg: var(--bg-editor);
+  --bg-elevated: var(--bg-titlebar);
+  --bg-panel-legacy: var(--bg-sidebar);
+}
+
+html[data-theme='light'] {
+  /* ---- Light+（高对比度：深文字、清晰边框与层次） ---- */
+  --bg-editor: #ffffff;
+  --bg-titlebar: #c8cdd4;
+  --bg-activity: #e8ebee;
+  --bg-sidebar: #e9ebee;
+  --bg-panel: #e9ebee;
+  --bg-panel-2: #d8dce1;
+  --bg-tab-bar: #dfe3e7;
+  --bg-input: #ffffff;
+  --bg-hover: #d3d8de;
+  --bg-active: #bcc4cd;
+  --bg-overlay: rgba(233, 235, 238, 0.98);
+  --border: #aeb5bd;
+  --border-subtle: #c6ccd3;
+  --border-strong: #7b838d;
+  --text: #111418;
+  --text-dim: #282e35;
+  --text-muted: #48525d;
+  --titlebar-text: #111418;
+  --titlebar-text-dim: #282e35;
+  --tab-inactive-text: #333a42;
+  --accent: #005fb8;
+  --accent-hover: #004e9a;
+  --accent-soft: rgba(0, 95, 184, 0.16);
+  --accent-text: #003f7a;
+  --accent-border: rgba(0, 95, 184, 0.65);
+  --focus: #005fb8;
+  --on-accent: #ffffff;
+  --statusbar-bg: var(--bg-panel-2);
+  --statusbar-fg: var(--text-muted);
+  --statusbar-fg-strong: var(--text-dim);
+  --statusbar-hover: rgba(0, 0, 0, 0.08);
+  --statusbar-border: var(--border-subtle);
+  --green: #146c2e;
+  --red: #b3261e;
+  --red-text: #8a1c14;
+  --yellow: #7a5600;
+  --warn-bg: rgba(122, 86, 0, 0.16);
+  --warn-text: #5c4200;
+  --purple: #5b21b6;
+  --cyan: #08606e;
+  --danger-soft: rgba(179, 38, 30, 0.16);
+  --scrollbar-thumb: #939ba4;
+  --scrollbar-thumb-hover: #6d757f;
+  --shadow: rgba(0, 0, 0, 0.26);
+  --media-checker-a: #e6e9ec;
+  --media-checker-b: #d4d8dd;
+  --terminal-bg: #ffffff;
+  --terminal-fg: #111418;
+  --icon-blue: #0f5fd7;
+  --icon-yellow: #7a5600;
+  --icon-green: #146c2e;
+  --icon-cyan: #08606e;
+  --icon-purple: #6d28d9;
+  --icon-pink: #a21caf;
+  --icon-red: #b3261e;
+  --icon-gray: #434c56;
+  --btn-primary: #005fb8;
+  --btn-primary-hover: #004e9a;
+}

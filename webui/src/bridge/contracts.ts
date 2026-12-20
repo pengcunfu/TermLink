@@ -1,0 +1,224 @@
+export interface AppInfo {
+  name: string
+  version: string
+  dataDir: string
+  devMode: boolean
+  platform: string
+}
+
+export interface TerminalSettings {
+  fontSize: number
+  fontFamily: string
+  scrollback: number
+  cursorBlink: boolean
+  lineHeight: number
+}
+
+export interface BehaviorSettings {
+  copyOnSelect: boolean
+  rightClickMode: 'menu' | 'paste'
+  multiLinePasteConfirm: boolean
+  autoReconnect: boolean
+  logSessions: boolean
+}
+
+export interface SecuritySettings {
+  autoLockMinutes: number
+  clearClipboard: boolean
+  clipboardClearSeconds: number
+}
+
+export interface AppSettings {
+  theme: 'dark' | 'light'
+  language: string
+  terminal: TerminalSettings
+  behavior: BehaviorSettings
+  security: SecuritySettings
+}
+
+export interface AuthConfig {
+  type: 'password' | 'publicKey' | 'keyboardInteractive'
+  passwordRef?: string | null
+  keyId?: string | null
+  keyPath?: string | null
+  passphraseRef?: string | null
+}
+
+export interface ProxyConfig {
+  type: 'none' | 'socks4' | 'socks5' | 'http'
+  host: string
+  port: number
+  usernameRef?: string | null
+  passwordRef?: string | null
+}
+
+export interface TerminalOptions {
+  type: string
+  encoding: string
+  cols: number
+  rows: number
+}
+
+export interface KeepAliveOptions {
+  enabled: boolean
+  intervalSec: number
+}
+
+export interface ForwardRule {
+  id: string
+  type: 'local' | 'remote' | 'dynamic'
+  bindHost: string
+  bindPort: number
+  targetHost: string
+  targetPort: number
+  autoStart: boolean
+}
+
+export interface SessionOptions {
+  compression: boolean
+  legacyAlgorithms: boolean
+  autoReconnect: boolean
+}
+
+export interface Session {
+  id: string
+  name: string
+  groupId?: string | null
+  protocol: string
+  host: string
+  port: number
+  username: string
+  auth: AuthConfig
+  proxy: ProxyConfig
+  jumpHosts: string[]
+  terminal: TerminalOptions
+  keepAlive: KeepAliveOptions
+  forwarding: ForwardRule[]
+  startupCommand: string
+  options: SessionOptions
+  notes: string
+  createdAt?: number
+  updatedAt?: number
+}
+
+export interface SessionGroup {
+  id: string
+  name: string
+  parentId?: string | null
+  order: number
+  expanded: boolean
+}
+
+export interface SessionSecrets {
+  password?: string
+  passphrase?: string
+  proxyPassword?: string
+  privateKeyContent?: string
+}
+
+export interface ImportSshConfigResult {
+  imported: number
+  skipped: number
+  sessions: Session[]
+}
+
+export interface KnownHost {
+  host: string
+  port: number
+  keyType: string
+  fingerprint: string
+  publicKey?: string
+  firstSeenAt: string
+  lastSeenAt: string
+}
+
+export interface VaultStatus {
+  initialized: boolean
+  locked: boolean
+  hasMasterPassword: boolean
+  mode: string
+  entryCount: number
+}
+
+export interface HostKeyPrompt {
+  promptId: string
+  connectionId: string
+  host: string
+  port: number
+  keyType: string
+  fingerprint: string
+  verdict: 'unknown' | 'changed'
+  existingFingerprint?: string
+}
+
+export interface AuthPromptItem {
+  prompt: string
+  echo: boolean
+}
+
+export interface AuthPrompt {
+  promptId: string
+  connectionId: string
+  instruction?: string
+  prompts: AuthPromptItem[]
+}
+
+export interface MethodMap {
+  'app.ready': { params: undefined; result: { ok: boolean } }
+  'app.info': { params: undefined; result: AppInfo }
+  'log.error': { params: { message: string; stack?: string; source?: string }; result: { ok: boolean } }
+  'window.minimize': { params: undefined; result: { ok: boolean } }
+  'window.maximize': { params: undefined; result: { maximized: boolean } }
+  'window.close': { params: { force?: boolean }; result: { ok: boolean } }
+  'window.drag': { params: undefined; result: { ok: boolean } }
+  'window.resize': { params: { edge: string }; result: { ok: boolean } }
+  'settings.get': { params: undefined; result: { settings: AppSettings } }
+  'settings.set': { params: { settings: AppSettings }; result: { settings: AppSettings } }
+  'settings.reset': { params: undefined; result: { settings: AppSettings } }
+  'session.tree': { params: undefined; result: { groups: SessionGroup[]; sessions: Session[] } }
+  'session.save': { params: { session: Session; secrets?: SessionSecrets }; result: { session: Session } }
+  'session.delete': { params: { id: string }; result: { ok: boolean } }
+  'session.duplicate': { params: { id: string }; result: { session: Session } }
+  'session.move': { params: { id: string; groupId?: string | null; index?: number }; result: { ok: boolean } }
+  'group.save': { params: { group: SessionGroup }; result: { group: SessionGroup } }
+  'group.delete': { params: { id: string }; result: { ok: boolean } }
+  'session.importSshConfig': { params: { content?: string; path?: string }; result: ImportSshConfigResult }
+  'ssh.connect': { params: { sessionId: string; cols?: number; rows?: number }; result: { connectionId: string } }
+  'ssh.write': {
+    params: { connectionId: string; text?: string; data?: string; encoding?: string }
+    result: { ok: boolean }
+  }
+  'ssh.resize': { params: { connectionId: string; cols: number; rows: number }; result: { ok: boolean } }
+  'ssh.ack': { params: { connectionId: string; bytes: number }; result: { ok: boolean } }
+  'ssh.disconnect': { params: { connectionId: string }; result: { ok: boolean } }
+  'ssh.hostKeyDecision': { params: { promptId: string; accept: boolean }; result: { ok: boolean } }
+  'ssh.authRespond': { params: { promptId: string; responses: string[] | null }; result: { ok: boolean } }
+  'vault.status': { params: undefined; result: VaultStatus }
+  'vault.unlock': { params: { password?: string }; result: VaultStatus }
+  'vault.lock': { params: undefined; result: VaultStatus }
+  'vault.setMasterPassword': { params: { password: string }; result: VaultStatus }
+  'vault.removeMasterPassword': { params: undefined; result: VaultStatus }
+  'knownHosts.list': { params: undefined; result: { hosts: KnownHost[] } }
+  'knownHosts.remove': { params: { host: string; port: number; keyType?: string }; result: { ok: boolean } }
+  'knownHosts.import': { params: { content: string }; result: { count: number } }
+  'app.pickFile': { params: { title?: string; filter?: string }; result: { path?: string | null } }
+  'app.openExternal': { params: { url: string }; result: { ok: boolean } }
+}
+
+export type Method = keyof MethodMap
+export type Params<M extends Method> = MethodMap[M]['params']
+export type Result<M extends Method> = MethodMap[M]['result']
+
+export interface EventMap {
+  'ssh.data': { connectionId: string; data: string }
+  'ssh.state': {
+    connectionId: string
+    sessionId: string
+    state: 'connecting' | 'connected' | 'disconnected' | 'failed'
+    message?: string
+  }
+  'ssh.hostKeyPrompt': HostKeyPrompt
+  'ssh.authPrompt': AuthPrompt
+  'window.stateChanged': { state: 'normal' | 'maximized' | 'minimized'; maximized: boolean }
+  'window.closeRequested': { activeCount: number }
+}

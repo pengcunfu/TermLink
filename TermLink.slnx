@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="TermLink.Core/TermLink.Core.csproj" />
+  <Project Path="TermLink.Tests/TermLink.Tests.csproj" />
+  <Project Path="TermLink/TermLink.csproj" />
+</Solution>

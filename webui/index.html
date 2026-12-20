@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN" class="dark" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>燧岚终端</title>
+    <style>
+      /* 首屏底色：CSS 包加载前先铺上当前主题的背景，避免白屏闪烁 */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #1e1e1e;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body {
+        background: #ffffff;
+      }
+    </style>
+    <script>
+      try {
+        if (localStorage.getItem('termlink.theme') === 'light') {
+          var r = document.documentElement
+          r.classList.remove('dark')
+          r.classList.add('light')
+          r.dataset.theme = 'light'
+        }
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

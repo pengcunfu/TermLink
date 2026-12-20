@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+publish/
+artifacts/
+
+# Frontend
+webui/node_modules/
+webui/dist/
+
+# User / runtime data
+*.user
+*.suo
+
+# Logs & temp
+*.log
+termlink-*.log
+
+# IDE
+.vs/
+.idea/
+*.stackdump
+
+# Release zip
+TermLink-*.zip
