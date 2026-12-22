@@ -19,6 +19,8 @@
     <Authors>燧岚</Authors>
     <Description>Windows 桌面 SSH / SFTP 终端客户端：会话管理、多标签终端、凭据保险箱、端口转发。</Description>
     <StartupObject>TermLink.Host.Program</StartupObject>
+    <ApplicationIcon Condition="'$(Configuration)' == 'Debug'">Resources\icon-debug.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(Configuration)' != 'Debug'">Resources\icon.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
   </PropertyGroup>
 

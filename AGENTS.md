@@ -28,7 +28,7 @@
 ```bash
 make webui   # 构建 Vue 单页（首次自动 npm install）
 make build   # Release 构建整个解决方案
-make run     # Debug 构建并启动
+make run     # 启动 Vite dev server + Debug 宿主（默认端口 15173）
 make test    # xunit 单元测试
 make publish # 单文件发布 -> publish/win-x64/TermLink.exe
 make verify  # 版本一致性校验

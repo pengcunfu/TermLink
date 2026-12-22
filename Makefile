@@ -39,6 +39,7 @@ PS ?= $(if $(wildcard C:/Program$(sp)Files/PowerShell/7/pwsh.exe),pwsh,powershel
 
 CONFIG ?= Release
 ARGS   ?=
+DEV_PORT ?= 15173
 
 # ============================================================
 .DEFAULT_GOAL := help
@@ -51,7 +52,7 @@ help:
 	@echo ""
 	@echo "  make webui        Build the Vue single-page shell (webui/dist)"
 	@echo "  make build        Build webui then the solution ($(CONFIG))"
-	@echo "  make run          Build and run the WPF host (Debug)"
+	@echo "  make run          Start Vite dev server + WPF host (Debug, port $(DEV_PORT))"
 	@echo "  make test         Run the xunit suite (TermLink.Tests)"
 	@echo "  make publish      Single-file publish -> $(PUBLISH_DIR)/"
 	@echo "  make verify       Check VERSION / TermLink.csproj / CHANGELOG agree"
@@ -59,6 +60,7 @@ help:
 	@echo "  make clean        Remove build output"
 	@echo ""
 	@echo "  CONFIG overrides the build configuration (default: Release)"
+	@echo "  DEV_PORT overrides the Vite dev server port (default: $(DEV_PORT))"
 
 webui:
 	@cd webui && { [ -d node_modules ] || npm install --no-audit --no-fund; } && npm run build
@@ -66,8 +68,8 @@ webui:
 build: webui
 	@dotnet build TermLink.slnx -c $(CONFIG) --nologo
 
-run: webui
-	@dotnet run --project $(CSPROJ) -c Debug
+run:
+	@$(PS) -NoProfile -ExecutionPolicy Bypass -File scripts/run-dev.ps1 -Port $(DEV_PORT)
 
 test:
 	@dotnet test TermLink.Tests/TermLink.Tests.csproj -c $(CONFIG) --nologo

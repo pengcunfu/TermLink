@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <title>TermLink</title>
+  <rect width="64" height="64" rx="15" fill="#7C3AED"/>
+  <path d="M16 20 30 32 16 44" stroke="#F0FDFA" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M36 44h12" stroke="#FBBF24" stroke-width="6.2" stroke-linecap="round"/>
+</svg>
