@@ -2,6 +2,12 @@
 
 本文件记录 TermLink（燧岚终端）的用户可见变更。格式参考 Keep a Changelog；版本号与根目录 `VERSION`、`TermLink/TermLink.csproj` 保持一致（`make verify` 校验）。每次程序更新都必须在此记录本次实际变更。
 
+## [0.2.0] - 2026-12-23
+
+### 变更
+
+- 发布产物保持框架依赖单文件，不打包 .NET 运行时，用户需自行安装 .NET 10 Desktop Runtime 与 WebView2 Runtime
+
 ## [0.1.0] - 2026-12-23
 
 ### 新增

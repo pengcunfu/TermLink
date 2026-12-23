@@ -63,6 +63,7 @@ $publishArgs = @(
     # --no-self-contained (NOT "--self-contained false"): PublishSingleFile=true
     # makes the SDK infer SelfContained=true, which bundles ~255MB of runtime.
     '--no-self-contained',
+    '-p:SelfContained=false',
     '-o', $OutputDir,
     "-p:Version=$semver",
     "-p:InformationalVersion=$semver"
@@ -89,6 +90,13 @@ Get-ChildItem -Path $OutputDir -Include '*.pdb', '*.xml' -Recurse |
 $exe = Join-Path $OutputDir "$assemblyName.exe"
 if (-not (Test-Path $exe)) {
     Write-Error "Publish output missing: $exe"
+    exit 1
+}
+
+# Framework-dependent output must not ship the .NET runtime itself.
+$runtimeFiles = Get-ChildItem -Path $OutputDir -Recurse -Include 'coreclr.dll', 'hostfxr.dll', 'System.Private.CoreLib.dll' -ErrorAction SilentlyContinue
+if ($runtimeFiles) {
+    Write-Error "Publish output unexpectedly contains .NET runtime files: $($runtimeFiles.Name -join ', ')"
     exit 1
 }
 
