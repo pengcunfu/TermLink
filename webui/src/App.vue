@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAppStore, errorMessage } from '@/stores/app'
 import { useSessionsStore } from '@/stores/sessions'
 import { useTerminalsStore } from '@/stores/terminals'
+import { useSftpStore } from '@/stores/sftp'
 import { installWindowResize } from '@/utils/windowResize'
 import type { Session } from '@/bridge/contracts'
 import TitleBar from '@/components/TitleBar.vue'
@@ -15,11 +16,13 @@ import SessionDialog from '@/components/SessionDialog.vue'
 import SettingsDialog from '@/components/SettingsDialog.vue'
 import HostKeyDialog from '@/components/HostKeyDialog.vue'
 import AuthPromptDialog from '@/components/AuthPromptDialog.vue'
+import SftpPanel from '@/components/SftpPanel.vue'
 import type { SessionPreset } from '@/components/SessionSidebar.vue'
 
 const app = useAppStore()
 const sessions = useSessionsStore()
 const terminals = useTerminalsStore()
+const sftp = useSftpStore()
 
 const sidebarOpen = ref(true)
 const settingsOpen = ref(false)
@@ -30,6 +33,7 @@ let uninstallResize: (() => void) | null = null
 
 onMounted(async () => {
   terminals.init()
+  sftp.init()
   await app.bootstrap()
   try {
     await sessions.load()
@@ -144,38 +148,41 @@ async function importConfig() {
 
         <TerminalTabs @new="openNewSession()" />
 
-        <div class="terminal-stage">
-          <TerminalPane
-            v-for="tab in terminals.tabs"
-            :key="tab.id"
-            :tab="tab"
-            :active="tab.id === terminals.activeTabId"
-          />
+        <div class="workspace">
+          <div class="terminal-stage">
+            <TerminalPane
+              v-for="tab in terminals.tabs"
+              :key="tab.id"
+              :tab="tab"
+              :active="tab.id === terminals.activeTabId"
+            />
 
-          <div v-if="terminals.tabs.length === 0" class="empty-state">
-            <svg class="empty-logo" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="2" y="4" width="20" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.4" />
-              <path
-                d="M6.5 9.5l3 2.5-3 2.5M12 14.5h5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <h2>燧岚终端</h2>
-            <p class="empty-sub">从左侧选择会话连接，或快速开始：</p>
-            <div class="empty-actions">
-              <button class="empty-btn primary" @click="openNewSession()">新建会话</button>
-              <button class="empty-btn" @click="importConfig">导入 ~/.ssh/config</button>
-              <button class="empty-btn" @click="settingsOpen = true">打开设置</button>
+            <div v-if="terminals.tabs.length === 0" class="empty-state">
+              <svg class="empty-logo" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="16" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.4" />
+                <path
+                  d="M6.5 9.5l3 2.5-3 2.5M12 14.5h5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <h2>燧岚终端</h2>
+              <p class="empty-sub">从左侧选择会话连接，或快速开始：</p>
+              <div class="empty-actions">
+                <button class="empty-btn primary" @click="openNewSession()">新建会话</button>
+                <button class="empty-btn" @click="importConfig">导入 ~/.ssh/config</button>
+                <button class="empty-btn" @click="settingsOpen = true">打开设置</button>
+              </div>
+              <ul class="tips">
+                <li><kbd>Ctrl</kbd>+<kbd>T</kbd> 新建会话 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> 关闭标签 · <kbd>Ctrl</kbd>+<kbd>Tab</kbd> 切换标签</li>
+                <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> 复制粘贴 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 查找 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 折叠侧栏</li>
+              </ul>
             </div>
-            <ul class="tips">
-              <li><kbd>Ctrl</kbd>+<kbd>T</kbd> 新建会话 · <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> 关闭标签 · <kbd>Ctrl</kbd>+<kbd>Tab</kbd> 切换标签</li>
-              <li><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd> 复制粘贴 · <kbd>Ctrl</kbd>+<kbd>F</kbd> 查找 · <kbd>Ctrl</kbd>+<kbd>B</kbd> 折叠侧栏</li>
-            </ul>
           </div>
+          <SftpPanel v-show="sftp.visible" />
         </div>
       </main>
     </div>
@@ -241,9 +248,16 @@ async function importConfig() {
 .banner-btn:hover {
   background: var(--bg-hover);
 }
+.workspace {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
 .terminal-stage {
   position: relative;
   flex: 1;
+  min-width: 0;
   min-height: 0;
   background: var(--terminal-bg);
 }

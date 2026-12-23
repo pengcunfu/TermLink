@@ -1,4 +1,5 @@
 using System.Text;
+using Renci.SshNet;
 using TermLink.Core.KnownHosts;
 using TermLink.Core.Sessions;
 
@@ -121,6 +122,15 @@ public sealed class SshConnectionManager : IDisposable
             lock (_gate)
                 return _connections.Count;
         }
+    }
+
+    /// <summary>为已建立的 SSH 连接创建 SFTP 通道（由 SftpService 调用）。</summary>
+    internal SftpClient CreateSftpClient(string connectionId)
+    {
+        SshConnection? connection = Find(connectionId);
+        if (connection is null)
+            throw new InvalidOperationException("SSH 连接不存在或已断开");
+        return connection.CreateSftpClient();
     }
 
     private SshConnection? Find(string connectionId)

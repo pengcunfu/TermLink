@@ -163,6 +163,45 @@ export interface AuthPrompt {
   prompts: AuthPromptItem[]
 }
 
+export interface SftpEntry {
+  name: string
+  path: string
+  isDirectory: boolean
+  isSymlink: boolean
+  size: number
+  modified: number
+  permissions: string
+}
+
+export interface SftpListResult {
+  path: string
+  entries: SftpEntry[]
+}
+
+export interface SftpRemoveFailure {
+  path: string
+  error: string
+}
+
+export interface SftpRemoveResult {
+  removed: number
+  failed: SftpRemoveFailure[]
+}
+
+export interface SftpTransfer {
+  transferId: string
+  connectionId: string
+  direction: 'upload' | 'download'
+  fileName: string
+  localPath: string
+  remotePath: string
+  state: 'queued' | 'transferring' | 'done' | 'failed' | 'canceled'
+  transferredBytes: number
+  totalBytes: number
+  error?: string
+  createdAt: number
+}
+
 export interface MethodMap {
   'app.ready': { params: undefined; result: { ok: boolean } }
   'app.info': { params: undefined; result: AppInfo }
@@ -202,7 +241,31 @@ export interface MethodMap {
   'knownHosts.remove': { params: { host: string; port: number; keyType?: string }; result: { ok: boolean } }
   'knownHosts.import': { params: { content: string }; result: { count: number } }
   'app.pickFile': { params: { title?: string; filter?: string }; result: { path?: string | null } }
+  'app.pickFiles': { params: { title?: string; filter?: string }; result: { paths: string[] } }
+  'app.pickSaveFile': {
+    params: { title?: string; defaultName?: string; filter?: string }
+    result: { path?: string | null }
+  }
   'app.openExternal': { params: { url: string }; result: { ok: boolean } }
+  'sftp.open': { params: { connectionId: string }; result: { homePath: string } }
+  'sftp.close': { params: { connectionId: string }; result: { ok: boolean } }
+  'sftp.list': { params: { connectionId: string; path: string }; result: SftpListResult }
+  'sftp.mkdir': { params: { connectionId: string; path: string }; result: { ok: boolean } }
+  'sftp.rename': { params: { connectionId: string; path: string; newPath: string }; result: { ok: boolean } }
+  'sftp.remove': {
+    params: { connectionId: string; paths: string[]; recursive?: boolean }
+    result: SftpRemoveResult
+  }
+  'sftp.upload': {
+    params: { connectionId: string; localPath: string; remotePath: string; overwrite?: boolean }
+    result: { transferId: string }
+  }
+  'sftp.download': {
+    params: { connectionId: string; remotePath: string; localPath: string }
+    result: { transferId: string }
+  }
+  'sftp.cancelTransfer': { params: { transferId: string }; result: { ok: boolean } }
+  'sftp.transfers': { params: { connectionId?: string }; result: { transfers: SftpTransfer[] } }
 }
 
 export type Method = keyof MethodMap
@@ -221,4 +284,6 @@ export interface EventMap {
   'ssh.authPrompt': AuthPrompt
   'window.stateChanged': { state: 'normal' | 'maximized' | 'minimized'; maximized: boolean }
   'window.closeRequested': { activeCount: number }
+  'sftp.progress': SftpTransfer
+  'sftp.transferDone': SftpTransfer
 }

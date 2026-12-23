@@ -1,0 +1,125 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to build (without leading v), defaults to VERSION'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ('${{ github.ref_type }}' -eq 'tag') {
+            $v = '${{ github.ref_name }}' -replace '^v', ''
+          } elseif ('${{ inputs.version }}') {
+            $v = '${{ inputs.version }}'
+          } else {
+            $v = (Get-Content VERSION -Raw).Trim()
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Verify version
+        shell: pwsh
+        run: |
+          ./scripts/verify-version.ps1
+          $fileVersion = (Get-Content VERSION -Raw).Trim()
+          if ($fileVersion -ne '${{ steps.ver.outputs.version }}') {
+            throw "Tag/input version ${{ steps.ver.outputs.version }} != VERSION $fileVersion"
+          }
+
+      - name: Build WebUI
+        run: |
+          cd webui
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Test
+        run: dotnet test TermLink.Tests/TermLink.Tests.csproj -c Release --nologo
+
+      - name: Publish
+        shell: pwsh
+        run: ./scripts/publish.ps1 -Zip
+
+      - name: Checksums
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.ver.outputs.version }}'
+          $zip = "TermLink-$ver-win-x64.zip"
+          $exe = 'publish/win-x64/TermLink.exe'
+          foreach ($f in @($zip, $exe)) {
+            if (-not (Test-Path $f)) { throw "Missing release artifact: $f" }
+            $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLowerInvariant()
+            $name = Split-Path $f -Leaf
+            "$hash  $name" | Out-File -FilePath "$f.sha256" -Encoding ascii
+            Write-Host "$name $hash"
+          }
+
+      - name: Extract release notes
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.ver.outputs.version }}'
+          $lines = Get-Content CHANGELOG.md -Encoding UTF8
+          $out = New-Object System.Collections.Generic.List[string]
+          $in = $false
+          foreach ($line in $lines) {
+            if ($line -match "^## \[$([regex]::Escape($ver))\]") { $in = $true; continue }
+            if ($in -and $line -match '^## \[') { break }
+            if ($in) { $out.Add($line) }
+          }
+          if ($out.Count -eq 0) { $out.Add("TermLink v$ver") }
+          $out | Out-File -FilePath release-notes.md -Encoding utf8
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TermLink-${{ steps.ver.outputs.version }}-win-x64
+          path: |
+            TermLink-${{ steps.ver.outputs.version }}-win-x64.zip
+            TermLink-${{ steps.ver.outputs.version }}-win-x64.zip.sha256
+            publish/win-x64/TermLink.exe
+            publish/win-x64/TermLink.exe.sha256
+
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = '${{ steps.ver.outputs.version }}'
+          gh release create "v$ver" `
+            "TermLink-$ver-win-x64.zip" `
+            "TermLink-$ver-win-x64.zip.sha256" `
+            "publish/win-x64/TermLink.exe" `
+            "publish/win-x64/TermLink.exe.sha256" `
+            --title "TermLink v$ver（燧岚终端）" `
+            --notes-file release-notes.md `
+            --verify-tag

@@ -19,6 +19,11 @@ internal sealed class SshConnection : IDisposable
     private readonly List<ForwardedPortLocal> _jumpForwards = new();
     private SshClient? _client;
     private ShellStream? _shell;
+    private string _connectHost = "";
+    private int _connectPort;
+    private string _realHost = "";
+    private int _realPort;
+    private bool _applyProxy;
     private long _unackedBytes;
     private int _hostKeyRejected;
     private int _closed;
@@ -71,6 +76,11 @@ internal sealed class SshConnection : IDisposable
             }
 
             bool targetDirect = connectHost == target.Host && connectPort == target.Port;
+            _connectHost = connectHost;
+            _connectPort = connectPort;
+            _realHost = target.Host;
+            _realPort = target.Port;
+            _applyProxy = targetDirect;
             _client = ConnectClient(target, connectHost, connectPort, target.Host, target.Port, applyProxy: targetDirect);
 
             _shell = _client.CreateShellStream(
@@ -109,6 +119,23 @@ internal sealed class SshConnection : IDisposable
         int realPort,
         bool applyProxy)
     {
+        ConnectionInfo info = BuildConnectionInfo(target, connectHost, connectPort, applyProxy);
+
+        var client = new SshClient(info);
+        if (target.KeepAlive && target.KeepAliveIntervalSec > 0)
+            client.KeepAliveInterval = TimeSpan.FromSeconds(Math.Clamp(target.KeepAliveIntervalSec, 5, 3600));
+
+        client.HostKeyReceived += (_, e) => VerifyHostKey(realHost, realPort, e);
+        client.Connect();
+        return client;
+    }
+
+    private ConnectionInfo BuildConnectionInfo(
+        SshConnectTarget target,
+        string connectHost,
+        int connectPort,
+        bool applyProxy)
+    {
         AuthenticationMethod[] authMethods = BuildAuthMethods(target);
         ProxyTypes proxyType = ProxyTypes.None;
         string? proxyHost = null;
@@ -139,14 +166,33 @@ internal sealed class SshConnection : IDisposable
             ? new ConnectionInfo(connectHost, connectPort, target.Username, authMethods)
             : new ConnectionInfo(connectHost, connectPort, target.Username, proxyType, proxyHost!, proxyPort, proxyUser, proxyPassword, authMethods);
         info.Timeout = TimeSpan.FromSeconds(Math.Clamp(target.TimeoutSeconds, 5, 120));
+        return info;
+    }
 
-        var client = new SshClient(info);
-        if (target.KeepAlive && target.KeepAliveIntervalSec > 0)
-            client.KeepAliveInterval = TimeSpan.FromSeconds(Math.Clamp(target.KeepAliveIntervalSec, 5, 3600));
+    /// <summary>
+    /// 为当前连接创建独立的 SFTP 通道：复用同一目标地址（含跳板转发与代理）、认证方式与主机指纹校验。
+    /// </summary>
+    internal SftpClient CreateSftpClient()
+    {
+        SshClient? client = _client;
+        if (client is null || !client.IsConnected)
+            throw new InvalidOperationException("SSH 连接尚未就绪");
 
-        client.HostKeyReceived += (_, e) => VerifyHostKey(realHost, realPort, e);
-        client.Connect();
-        return client;
+        ConnectionInfo info = BuildConnectionInfo(Request.Target, _connectHost, _connectPort, _applyProxy);
+        var sftp = new SftpClient(info);
+        if (Request.Target.KeepAlive && Request.Target.KeepAliveIntervalSec > 0)
+            sftp.KeepAliveInterval = TimeSpan.FromSeconds(Math.Clamp(Request.Target.KeepAliveIntervalSec, 5, 3600));
+        sftp.HostKeyReceived += (_, e) => VerifyHostKey(_realHost, _realPort, e);
+        try
+        {
+            sftp.Connect();
+            return sftp;
+        }
+        catch
+        {
+            try { sftp.Dispose(); } catch { }
+            throw;
+        }
     }
 
     private AuthenticationMethod[] BuildAuthMethods(SshConnectTarget target)

@@ -1,6 +1,7 @@
 using TermLink.Core.KnownHosts;
 using TermLink.Core.Sessions;
 using TermLink.Core.Settings;
+using TermLink.Core.Sftp;
 using TermLink.Core.Ssh;
 using TermLink.Core.Vault;
 using TermLink.Core.WindowStates;
@@ -15,6 +16,7 @@ public static class CoreServices
     public static VaultService Vault { get; private set; } = null!;
     public static KnownHostsStore KnownHosts { get; private set; } = null!;
     public static SshConnectionManager Ssh { get; private set; } = null!;
+    public static SftpService Sftp { get; private set; } = null!;
     public static WindowStateStore WindowStates { get; private set; } = null!;
 
     public static void Initialize()
@@ -25,11 +27,13 @@ public static class CoreServices
         Vault = new VaultService();
         KnownHosts = new KnownHostsStore();
         Ssh = new SshConnectionManager(KnownHosts);
+        Sftp = new SftpService(Ssh);
         WindowStates = new WindowStateStore();
     }
 
     public static void Shutdown()
     {
+        try { Sftp?.Dispose(); } catch { }
         try { Ssh?.Dispose(); } catch { }
     }
 }

@@ -1,24 +1,107 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { useTerminalsStore, type Tab } from '@/stores/terminals'
+import { useSftpStore } from '@/stores/sftp'
 
 const emit = defineEmits<{ new: [] }>()
 
 const terminals = useTerminalsStore()
+const sftp = useSftpStore()
+
+const menu = ref<{ x: number; y: number; tabId: string } | null>(null)
+
+async function confirmClose(tabs: Tab[]): Promise<boolean> {
+  const activeCount = tabs.filter((t) => t.state === 'connected' || t.state === 'connecting').length
+  if (activeCount === 0) return true
+  const message =
+    tabs.length === 1
+      ? `关闭「${tabs[0].title}」将断开当前 SSH 连接。`
+      : `关闭 ${tabs.length} 个标签将断开其中 ${activeCount} 个活动 SSH 连接。`
+  try {
+    await ElMessageBox.confirm(message, tabs.length === 1 ? '关闭标签' : '关闭标签', {
+      confirmButtonText: tabs.length === 1 ? '断开并关闭' : '全部断开并关闭',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function closeTabs(tabs: Tab[]) {
+  if (tabs.length === 0) return
+  if (!(await confirmClose(tabs))) return
+  for (const tab of tabs) await terminals.closeTab(tab.id)
+}
 
 async function close(tab: Tab) {
-  if (tab.state === 'connected' || tab.state === 'connecting') {
-    try {
-      await ElMessageBox.confirm(`关闭「${tab.title}」将断开当前 SSH 连接。`, '关闭标签', {
-        confirmButtonText: '断开并关闭',
-        cancelButtonText: '取消',
-        type: 'warning',
-      })
-    } catch {
-      return
-    }
+  await closeTabs([tab])
+}
+
+const menuTab = computed<Tab | null>(() => {
+  const id = menu.value?.tabId
+  return id ? terminals.tabs.find((t) => t.id === id) ?? null : null
+})
+
+const menuIndex = computed(() => {
+  const tab = menuTab.value
+  return tab ? terminals.tabs.findIndex((t) => t.id === tab.id) : -1
+})
+
+const menuTabActive = computed(() => {
+  const state = menuTab.value?.state
+  return state === 'connected' || state === 'connecting'
+})
+
+function openMenu(tab: Tab, event: MouseEvent) {
+  event.preventDefault()
+  const width = 190
+  const height = 280
+  menu.value = {
+    tabId: tab.id,
+    x: Math.max(4, Math.min(event.clientX, window.innerWidth - width)),
+    y: Math.max(4, Math.min(event.clientY, window.innerHeight - height)),
   }
-  await terminals.closeTab(tab.id)
+}
+
+function onWindowMouseDown(event: MouseEvent) {
+  if (menu.value && !(event.target as HTMLElement).closest('.tab-menu')) menu.value = null
+}
+
+function onWindowKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && menu.value) menu.value = null
+}
+
+function runMenuAction(action: string) {
+  const tab = menuTab.value
+  const index = menuIndex.value
+  menu.value = null
+  if (!tab) return
+  switch (action) {
+    case 'reconnect':
+      terminals.reconnectTab(tab.id)
+      break
+    case 'disconnect':
+      terminals.disconnectTab(tab.id)
+      break
+    case 'close':
+      void close(tab)
+      break
+    case 'closeOthers':
+      void closeTabs(terminals.tabs.filter((t) => t.id !== tab.id))
+      break
+    case 'closeRight':
+      void closeTabs(terminals.tabs.slice(index + 1))
+      break
+    case 'closeLeft':
+      void closeTabs(terminals.tabs.slice(0, index))
+      break
+    case 'closeAll':
+      void closeTabs([...terminals.tabs])
+      break
+  }
 }
 
 function stateTitle(tab: Tab): string {
@@ -33,18 +116,29 @@ function stateTitle(tab: Tab): string {
       return tab.message || '已断开'
   }
 }
+
+onMounted(() => {
+  window.addEventListener('mousedown', onWindowMouseDown, true)
+  window.addEventListener('keydown', onWindowKeydown)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('mousedown', onWindowMouseDown, true)
+  window.removeEventListener('keydown', onWindowKeydown)
+})
 </script>
 
 <template>
   <div class="tab-bar">
     <div
-      v-for="tab in terminals.tabs"
+      v-for="(tab, index) in terminals.tabs"
       :key="tab.id"
       class="tab"
       :class="{ active: tab.id === terminals.activeTabId }"
       :title="stateTitle(tab)"
       @click="terminals.setActive(tab.id)"
       @mousedown.middle.prevent="close(tab)"
+      @contextmenu="openMenu(tab, $event)"
     >
       <span class="dot" :class="tab.state"></span>
       <span class="tab-title ellipsis">{{ tab.title }}</span>
@@ -59,6 +153,36 @@ function stateTitle(tab: Tab): string {
         <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
       </svg>
     </button>
+    <button
+      class="tab-sftp"
+      :class="{ active: sftp.visible }"
+      title="显示/隐藏 SFTP 文件面板"
+      @click="sftp.togglePanel()"
+    >
+      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h6.2c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2V4.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+      </svg>
+      <span>SFTP</span>
+    </button>
+
+    <div v-if="menu && menuTab" class="tab-menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop>
+      <button v-if="menuTabActive" class="menu-item" @click="runMenuAction('disconnect')">断开连接</button>
+      <button class="menu-item" @click="runMenuAction('reconnect')">重新连接</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item" @click="runMenuAction('close')">关闭</button>
+      <button class="menu-item" :disabled="terminals.tabs.length < 2" @click="runMenuAction('closeOthers')">
+        关闭其他标签
+      </button>
+      <button
+        class="menu-item"
+        :disabled="menuIndex >= terminals.tabs.length - 1"
+        @click="runMenuAction('closeRight')"
+      >
+        关闭右侧标签
+      </button>
+      <button class="menu-item" :disabled="menuIndex <= 0" @click="runMenuAction('closeLeft')">关闭左侧标签</button>
+      <button class="menu-item" @click="runMenuAction('closeAll')">关闭所有标签</button>
+    </div>
   </div>
 </template>
 
@@ -72,6 +196,7 @@ function stateTitle(tab: Tab): string {
   overflow-x: auto;
   overflow-y: hidden;
   flex-shrink: 0;
+  position: relative;
 }
 .tab {
   display: flex;
@@ -169,5 +294,67 @@ function stateTitle(tab: Tab): string {
 .tab-add:hover {
   background: var(--bg-hover);
   color: var(--text);
+}
+.tab-sftp {
+  margin-left: auto;
+  position: sticky;
+  right: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  background: var(--bg-tab-bar);
+  color: var(--tab-inactive-text);
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tab-sftp:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.tab-sftp.active {
+  color: var(--accent-text);
+  background: var(--bg-editor);
+}
+.tab-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 170px;
+  padding: 4px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.menu-item:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
 }
 </style>

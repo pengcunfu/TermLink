@@ -11,6 +11,7 @@ using TermLink.Core.KnownHosts;
 using TermLink.Core.Services;
 using TermLink.Core.Sessions;
 using TermLink.Core.Settings;
+using TermLink.Core.Sftp;
 using TermLink.Core.Ssh;
 using TermLink.Core.Vault;
 
@@ -52,6 +53,8 @@ internal sealed class WebShellBridge : IDisposable
         CoreServices.Ssh.StateChanged += OnSshState;
         CoreServices.Ssh.HostKeyPromptHandler = OnHostKeyPrompt;
         CoreServices.Ssh.AuthPromptHandler = OnAuthPrompt;
+        CoreServices.Sftp.TransferProgress += OnSftpTransferEvent;
+        CoreServices.Sftp.TransferCompleted += OnSftpTransferEvent;
     }
 
     public Task Ready => _ready.Task;
@@ -113,6 +116,25 @@ internal sealed class WebShellBridge : IDisposable
             sessionId = e.SessionId,
             state = e.State,
             message = e.Message,
+        });
+    }
+
+    private void OnSftpTransferEvent(SftpTransferInfo transfer)
+    {
+        string eventName = transfer.State is "done" or "failed" or "canceled" ? "sftp.transferDone" : "sftp.progress";
+        PostEvent(eventName, new
+        {
+            transferId = transfer.TransferId,
+            connectionId = transfer.ConnectionId,
+            direction = transfer.Direction,
+            fileName = transfer.FileName,
+            localPath = transfer.LocalPath,
+            remotePath = transfer.RemotePath,
+            state = transfer.State,
+            transferredBytes = transfer.TransferredBytes,
+            totalBytes = transfer.TotalBytes,
+            error = transfer.Error,
+            createdAt = transfer.CreatedAt,
         });
     }
 
@@ -398,6 +420,7 @@ internal sealed class WebShellBridge : IDisposable
             case "ssh.disconnect":
             {
                 string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                CoreServices.Sftp.CloseConnection(connectionId);
                 return new { ok = CoreServices.Ssh.Disconnect(connectionId) };
             }
 
@@ -483,6 +506,109 @@ internal sealed class WebShellBridge : IDisposable
                 bool? ok = dialog.ShowDialog(_window);
                 return new { path = ok == true ? dialog.FileName : null };
             }
+
+            case "app.pickFiles":
+            {
+                var dialog = new OpenFileDialog
+                {
+                    Title = Str(p, "title") ?? "选择文件",
+                    Filter = Str(p, "filter") ?? "所有文件|*.*",
+                    CheckFileExists = true,
+                    Multiselect = true,
+                };
+                bool? ok = dialog.ShowDialog(_window);
+                return new { paths = ok == true ? dialog.FileNames : Array.Empty<string>() };
+            }
+
+            case "app.pickSaveFile":
+            {
+                var dialog = new SaveFileDialog
+                {
+                    Title = Str(p, "title") ?? "保存文件",
+                    FileName = Str(p, "defaultName") ?? "",
+                    Filter = Str(p, "filter") ?? "所有文件|*.*",
+                    OverwritePrompt = true,
+                    CheckPathExists = true,
+                };
+                bool? ok = dialog.ShowDialog(_window);
+                return new { path = ok == true ? dialog.FileName : null };
+            }
+
+            case "sftp.open":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                string homePath = await Task.Run(() => CoreServices.Sftp.Open(connectionId)).ConfigureAwait(true);
+                return new { homePath };
+            }
+
+            case "sftp.close":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                CoreServices.Sftp.CloseConnection(connectionId);
+                return new { ok = true };
+            }
+
+            case "sftp.list":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                string path = Str(p, "path") ?? "";
+                return await Task.Run(() => CoreServices.Sftp.List(connectionId, path)).ConfigureAwait(true);
+            }
+
+            case "sftp.mkdir":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                string path = Str(p, "path") ?? throw new RpcException("E_PARAM", "缺少 path");
+                await Task.Run(() => CoreServices.Sftp.Mkdir(connectionId, path)).ConfigureAwait(true);
+                return new { ok = true };
+            }
+
+            case "sftp.rename":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                string path = Str(p, "path") ?? throw new RpcException("E_PARAM", "缺少 path");
+                string newPath = Str(p, "newPath") ?? throw new RpcException("E_PARAM", "缺少 newPath");
+                await Task.Run(() => CoreServices.Sftp.Rename(connectionId, path, newPath)).ConfigureAwait(true);
+                return new { ok = true };
+            }
+
+            case "sftp.remove":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                string[] paths = ReadStringArray(p, "paths") ?? throw new RpcException("E_PARAM", "缺少 paths");
+                bool recursive = Bool(p, "recursive") ?? false;
+                return await Task.Run(() => CoreServices.Sftp.Remove(connectionId, paths, recursive)).ConfigureAwait(true);
+            }
+
+            case "sftp.upload":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                string localPath = Str(p, "localPath") ?? throw new RpcException("E_PARAM", "缺少 localPath");
+                string remotePath = Str(p, "remotePath") ?? throw new RpcException("E_PARAM", "缺少 remotePath");
+                bool overwrite = Bool(p, "overwrite") ?? false;
+                string transferId = await Task.Run(
+                    () => CoreServices.Sftp.StartUpload(connectionId, localPath, remotePath, overwrite)).ConfigureAwait(true);
+                return new { transferId };
+            }
+
+            case "sftp.download":
+            {
+                string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
+                string remotePath = Str(p, "remotePath") ?? throw new RpcException("E_PARAM", "缺少 remotePath");
+                string localPath = Str(p, "localPath") ?? throw new RpcException("E_PARAM", "缺少 localPath");
+                string transferId = await Task.Run(
+                    () => CoreServices.Sftp.StartDownload(connectionId, remotePath, localPath)).ConfigureAwait(true);
+                return new { transferId };
+            }
+
+            case "sftp.cancelTransfer":
+            {
+                string transferId = Str(p, "transferId") ?? throw new RpcException("E_PARAM", "缺少 transferId");
+                return new { ok = CoreServices.Sftp.CancelTransfer(transferId) };
+            }
+
+            case "sftp.transfers":
+                return new { transfers = CoreServices.Sftp.ListTransfers(Str(p, "connectionId")) };
 
             case "app.openExternal":
             {
@@ -698,6 +824,8 @@ internal sealed class WebShellBridge : IDisposable
         CoreServices.Ssh.StateChanged -= OnSshState;
         CoreServices.Ssh.HostKeyPromptHandler = null;
         CoreServices.Ssh.AuthPromptHandler = null;
+        CoreServices.Sftp.TransferProgress -= OnSftpTransferEvent;
+        CoreServices.Sftp.TransferCompleted -= OnSftpTransferEvent;
         lock (_promptGate)
         {
             foreach (TaskCompletionSource<bool> tcs in _hostKeyPrompts.Values)

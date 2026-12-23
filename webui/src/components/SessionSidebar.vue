@@ -20,7 +20,6 @@ const emit = defineEmits<{
 
 const sessions = useSessionsStore()
 const filter = ref('')
-const quickConnect = ref('')
 const collapsed = reactive<Record<string, boolean>>({})
 const importing = ref(false)
 
@@ -53,31 +52,6 @@ function isExpanded(group: SessionGroup): boolean {
 
 function toggleGroup(group: SessionGroup) {
   collapsed[group.id] = !collapsed[group.id]
-}
-
-function submitQuickConnect() {
-  const raw = quickConnect.value.trim()
-  if (!raw) return
-  let user: string | undefined
-  let hostPort = raw
-  const at = raw.lastIndexOf('@')
-  if (at > 0) {
-    user = raw.slice(0, at)
-    hostPort = raw.slice(at + 1)
-  }
-  let host = hostPort
-  let port: number | undefined
-  const colon = hostPort.lastIndexOf(':')
-  if (colon > 0 && !hostPort.includes(']')) {
-    const parsed = Number(hostPort.slice(colon + 1))
-    if (Number.isInteger(parsed) && parsed > 0 && parsed <= 65535) {
-      port = parsed
-      host = hostPort.slice(0, colon)
-    }
-  }
-  if (!host) return
-  emit('new', { host, port, username: user })
-  quickConnect.value = ''
 }
 
 async function onNewGroup() {
@@ -181,16 +155,6 @@ async function onImport() {
       </button>
     </div>
 
-    <div class="quick-connect">
-      <input
-        v-model="quickConnect"
-        class="filter-input"
-        placeholder="user@host:port 快速连接"
-        spellcheck="false"
-        @keydown.enter="submitQuickConnect"
-      />
-    </div>
-
     <div class="tree">
       <div v-if="rootSessions.length === 0 && visibleGroups.length === 0" class="tree-empty">
         <p>还没有会话</p>
@@ -281,10 +245,7 @@ async function onImport() {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 8px 4px;
-}
-.quick-connect {
-  padding: 0 8px 6px;
+  padding: 8px 8px 6px;
 }
 .filter-input {
   flex: 1;

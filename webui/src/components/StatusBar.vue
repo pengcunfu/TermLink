@@ -3,10 +3,12 @@ import { computed } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { useSessionsStore } from '@/stores/sessions'
 import { useTerminalsStore } from '@/stores/terminals'
+import { useSftpStore } from '@/stores/sftp'
 
 const app = useAppStore()
 const sessions = useSessionsStore()
 const terminals = useTerminalsStore()
+const sftp = useSftpStore()
 
 const active = computed(() => terminals.activeTab)
 const activeSession = computed(() => sessions.sessions.find((s) => s.id === active.value?.sessionId))
@@ -36,6 +38,14 @@ const stateLabel = computed(() => {
     <span v-if="activeSession" class="status-item mono">{{ activeSession.username }}@{{ activeSession.host }}:{{ activeSession.port }}</span>
     <span v-if="active" class="status-item mono">{{ active.cols }}×{{ active.rows }}</span>
     <span v-if="active" class="status-item mono">{{ active.encoding }}</span>
+    <button
+      class="status-btn"
+      :class="{ active: sftp.visible }"
+      title="显示/隐藏 SFTP 文件面板"
+      @click="sftp.togglePanel()"
+    >
+      SFTP 文件
+    </button>
     <span v-if="app.info" class="status-item">v{{ app.info.version }}</span>
   </footer>
 </template>
@@ -65,5 +75,27 @@ const stateLabel = computed(() => {
 }
 .spacer {
   flex: 1;
+}
+.status-btn {
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--statusbar-fg);
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+.status-btn:hover {
+  background: var(--statusbar-hover);
+  color: var(--statusbar-fg-strong);
+}
+.status-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
 }
 </style>
