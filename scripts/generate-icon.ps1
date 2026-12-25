@@ -1,5 +1,5 @@
 # Generate the TermLink application icon.
-# Geometry matches the Suilan Toolbox logo (>_ prompt), background recolored to purple.
+# Geometry matches the Suilan Toolbox logo (>_ prompt), background recolored to blue.
 # Output: TermLink/Resources/icon.ico, icon-debug.ico, icon.png, webui/public/favicon.svg
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icon.ps1
 
@@ -11,8 +11,8 @@ $resDir = Join-Path $root 'TermLink\Resources'
 $webPublic = Join-Path $root 'webui\public'
 New-Item -ItemType Directory -Force -Path $resDir, $webPublic | Out-Null
 
-$purple      = [System.Drawing.ColorTranslator]::FromHtml('#7C3AED') # body (Release)
-$purpleDebug = [System.Drawing.ColorTranslator]::FromHtml('#A855F7') # body (Debug variant)
+$blue        = [System.Drawing.ColorTranslator]::FromHtml('#2563EB') # body (Release)
+$blueDebug   = [System.Drawing.ColorTranslator]::FromHtml('#3B82F6') # body (Debug variant)
 $amber       = [System.Drawing.ColorTranslator]::FromHtml('#FBBF24') # prompt underscore
 $paper       = [System.Drawing.ColorTranslator]::FromHtml('#F0FDFA') # prompt arrow
 
@@ -120,7 +120,7 @@ function Write-IcoFile([object[]]$Frames, [string]$Dest) {
 $svgLogo = @'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <title>TermLink</title>
-  <rect width="64" height="64" rx="15" fill="#7C3AED"/>
+  <rect width="64" height="64" rx="15" fill="#2563EB"/>
   <path d="M16 20 30 32 16 44" stroke="#F0FDFA" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="M36 44h12" stroke="#FBBF24" stroke-width="6.2" stroke-linecap="round"/>
 </svg>
@@ -129,13 +129,13 @@ $svgLogo = @'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $webPublic 'favicon.svg'), $svgLogo, $utf8)
 
-$png = New-LogoBitmap -Size 512 -Compact $false -Background $purple
+$png = New-LogoBitmap -Size 512 -Compact $false -Background $blue
 $png.Save((Join-Path $resDir 'icon.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $png.Dispose()
 
 foreach ($variant in @(
-    @{ Suffix = ''; Background = $purple },
-    @{ Suffix = '-debug'; Background = $purpleDebug }
+    @{ Suffix = ''; Background = $blue },
+    @{ Suffix = '-debug'; Background = $blueDebug }
 )) {
     $frames = @()
     foreach ($size in @(16, 24, 32, 48, 64, 128, 256)) {
