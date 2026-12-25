@@ -69,6 +69,9 @@ public sealed class SettingsStore
         s.Terminal ??= new TerminalSettings();
         s.Behavior ??= new BehaviorSettings();
         s.Security ??= new SecuritySettings();
+        s.Agent ??= new AgentSettings();
+        s.Agent.ClaudePath ??= "";
+        s.Agent.ExtraArgs ??= "";
 
         s.Terminal.FontSize = Math.Clamp(s.Terminal.FontSize, 8, 40);
         if (string.IsNullOrWhiteSpace(s.Terminal.FontFamily))

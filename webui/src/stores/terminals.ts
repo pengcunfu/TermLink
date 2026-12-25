@@ -6,6 +6,7 @@ import { base64ToBytes } from '@/utils/base64'
 
 export interface Tab {
   id: string
+  kind: 'ssh' | 'agent'
   sessionId: string
   title: string
   encoding: string
@@ -15,6 +16,7 @@ export interface Tab {
   reconnectToken: number
   cols: number
   rows: number
+  workspaceDir?: string
 }
 
 type Writer = (bytes: Uint8Array) => void
@@ -106,6 +108,7 @@ export const useTerminalsStore = defineStore('terminals', {
     openSession(session: Session): Tab {
       const tab: Tab = {
         id: nextTabId(),
+        kind: 'ssh',
         sessionId: session.id,
         title: session.name || session.host,
         encoding: session.terminal?.encoding || 'utf-8',
@@ -115,6 +118,25 @@ export const useTerminalsStore = defineStore('terminals', {
         reconnectToken: 0,
         cols: session.terminal?.cols || 120,
         rows: session.terminal?.rows || 40,
+      }
+      this.tabs.push(tab)
+      this.activeTabId = tab.id
+      return tab
+    },
+
+    openAgent(session: Session): Tab {
+      const tab: Tab = {
+        id: nextTabId(),
+        kind: 'agent',
+        sessionId: session.id,
+        title: `AI · ${session.name || session.host}`,
+        encoding: 'utf-8',
+        connectionId: null,
+        state: 'connecting',
+        message: '',
+        reconnectToken: 0,
+        cols: session.terminal?.cols || 120,
+        rows: session.terminal?.rows || 36,
       }
       this.tabs.push(tab)
       this.activeTabId = tab.id
@@ -133,16 +155,25 @@ export const useTerminalsStore = defineStore('terminals', {
       tab.cols = cols
       tab.rows = rows
       try {
-        const res = await rpc.invoke('ssh.connect', { sessionId: tab.sessionId, cols, rows })
+        let connectionId: string
+        if (tab.kind === 'agent') {
+          const res = await rpc.invoke('agent.open', { sessionId: tab.sessionId, cols, rows })
+          connectionId = res.connectionId
+          tab.workspaceDir = res.workspaceDir
+          if (res.title) tab.title = res.title
+        } else {
+          const res = await rpc.invoke('ssh.connect', { sessionId: tab.sessionId, cols, rows })
+          connectionId = res.connectionId
+        }
         // 标签可能在等待响应期间被关闭
         if (!this.tabs.some((t) => t.id === tabId)) {
-          void rpc.invoke('ssh.disconnect', { connectionId: res.connectionId }).catch(() => {})
+          void rpc.invoke('ssh.disconnect', { connectionId }).catch(() => {})
           return
         }
-        tab.connectionId = res.connectionId
-        const early = earlyStates.get(res.connectionId)
+        tab.connectionId = connectionId
+        const early = earlyStates.get(connectionId)
         if (early) {
-          earlyStates.delete(res.connectionId)
+          earlyStates.delete(connectionId)
           this.applyState(tab, early)
         }
       } catch (error) {
@@ -235,7 +266,7 @@ export const useTerminalsStore = defineStore('terminals', {
       const count = this.closeRequestActiveCount
       try {
         await ElMessageBox.confirm(
-          `当前还有 ${count} 个 SSH 连接处于活动状态，关闭窗口将断开所有连接。`,
+          `当前还有 ${count} 个活动终端会话，关闭窗口将全部断开。`,
           '确认退出',
           { confirmButtonText: '断开并退出', cancelButtonText: '取消', type: 'warning' },
         )

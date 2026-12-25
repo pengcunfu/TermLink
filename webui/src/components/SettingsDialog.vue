@@ -198,6 +198,26 @@ async function removeKnownHost(host: KnownHost) {
         </el-form>
       </el-tab-pane>
 
+      <el-tab-pane label="AI Agent" name="agent">
+        <el-form label-position="top" size="small">
+          <el-form-item label="Claude Code CLI 路径（留空时自动从 PATH 查找 claude）">
+            <el-input
+              v-model="draft.agent.claudePath"
+              placeholder="例如 D:\App\AI\claude.exe；留空时自动查找"
+            />
+          </el-form-item>
+          <el-form-item label="启动参数（可选）">
+            <el-input v-model="draft.agent.extraArgs" placeholder="例如 --model sonnet" />
+          </el-form-item>
+          <p class="desc">
+            在左侧会话上点击 ✦ 按钮即可启动 AI 运维：TermLink 会为每台服务器在数据目录的
+            <span class="mono">agents\&lt;会话ID&gt;</span> 下维护独立工作目录，并在终端标签中启动 Claude Code CLI。
+            Claude 通过工作目录内的 <span class="mono">termlink-remote.cmd</span> 复用 TermLink 的 SSH 连接与凭据执行远端命令，
+            无需单独配置 SSH 密码或私钥。
+          </p>
+        </el-form>
+      </el-tab-pane>
+
       <el-tab-pane label="安全" name="security">
         <section class="section">
           <h4>凭据保险箱</h4>

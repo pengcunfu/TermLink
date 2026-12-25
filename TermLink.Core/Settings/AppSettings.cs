@@ -7,6 +7,7 @@ public sealed class AppSettings
     public TerminalSettings Terminal { get; set; } = new();
     public BehaviorSettings Behavior { get; set; } = new();
     public SecuritySettings Security { get; set; } = new();
+    public AgentSettings Agent { get; set; } = new();
 }
 
 public sealed class TerminalSettings
@@ -33,4 +34,12 @@ public sealed class SecuritySettings
     public int AutoLockMinutes { get; set; }
     public bool ClearClipboard { get; set; }
     public int ClipboardClearSeconds { get; set; } = 30;
+}
+
+public sealed class AgentSettings
+{
+    /// <summary>Claude Code CLI 路径；留空时自动在 PATH 与常见安装目录中查找 claude。</summary>
+    public string ClaudePath { get; set; } = "";
+    /// <summary>启动 Claude Code 时附加的命令行参数（可选，如 --model）。</summary>
+    public string ExtraArgs { get; set; } = "";
 }

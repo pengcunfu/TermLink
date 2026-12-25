@@ -16,6 +16,7 @@ public sealed class SftpService : IDisposable
     private const int MaxHistory = 100;
 
     private readonly SshConnectionManager _ssh;
+    private Func<string, SftpClient?>? _externalClientFactory;
     private readonly object _gate = new();
     private readonly Dictionary<string, SftpSession> _sessions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SftpTransfer> _transfers = new(StringComparer.Ordinal);
@@ -31,6 +32,15 @@ public sealed class SftpService : IDisposable
     {
         _ssh = ssh;
         _ssh.StateChanged += OnSshStateChanged;
+    }
+
+    /// <summary>
+    /// 注册外部 SFTP 客户端提供方（如 AI Agent 的远程执行会话）：
+    /// 当 connectionId 不属于 SSH 终端连接时，由提供方按需创建并返回已连接的 SftpClient；返回 null 表示不存在。
+    /// </summary>
+    public void RegisterExternalClientFactory(Func<string, SftpClient?> factory)
+    {
+        _externalClientFactory = factory;
     }
 
     private void OnSshStateChanged(SshStateEvent e)
@@ -495,7 +505,17 @@ public sealed class SftpService : IDisposable
             try { stale.Client.Dispose(); } catch { }
         }
 
-        SftpClient client = _ssh.CreateSftpClient(connectionId);
+        SftpClient? client = null;
+        if (_ssh.HasConnection(connectionId))
+        {
+            client = _ssh.CreateSftpClient(connectionId);
+        }
+        else
+        {
+            client = _externalClientFactory?.Invoke(connectionId);
+            if (client is null)
+                throw new InvalidOperationException("SSH 连接不存在或已断开");
+        }
         var created = new SftpSession(client);
         lock (_gate)
         {

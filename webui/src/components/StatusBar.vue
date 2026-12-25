@@ -16,6 +16,18 @@ const activeSession = computed(() => sessions.sessions.find((s) => s.id === acti
 const stateLabel = computed(() => {
   const tab = active.value
   if (!tab) return '就绪'
+  if (tab.kind === 'agent') {
+    switch (tab.state) {
+      case 'connecting':
+        return 'Agent 启动中…'
+      case 'connected':
+        return 'Agent 运行中'
+      case 'failed':
+        return tab.message ? `Agent 启动失败：${tab.message}` : 'Agent 启动失败'
+      default:
+        return tab.message || 'Agent 已退出'
+    }
+  }
   switch (tab.state) {
     case 'connecting':
       return '连接中…'
@@ -40,9 +52,9 @@ const stateLabel = computed(() => {
     <span v-if="active" class="status-item mono">{{ active.encoding }}</span>
     <button
       class="status-btn"
-      :class="{ active: sftp.visible }"
+      :class="{ active: sftp.visible && sftp.activeTab === 'sftp' }"
       title="显示/隐藏 SFTP 文件面板"
-      @click="sftp.togglePanel()"
+      @click="sftp.togglePanel('sftp')"
     >
       SFTP 文件
     </button>

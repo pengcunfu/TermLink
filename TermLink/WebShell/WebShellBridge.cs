@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 using TermLink.Core;
+using TermLink.Core.Agent;
 using TermLink.Core.KnownHosts;
 using TermLink.Core.Services;
 using TermLink.Core.Sessions;
@@ -55,6 +56,9 @@ internal sealed class WebShellBridge : IDisposable
         CoreServices.Ssh.AuthPromptHandler = OnAuthPrompt;
         CoreServices.Sftp.TransferProgress += OnSftpTransferEvent;
         CoreServices.Sftp.TransferCompleted += OnSftpTransferEvent;
+        CoreServices.Agent.DataReceived += OnAgentData;
+        CoreServices.Agent.StateChanged += OnAgentState;
+        CoreServices.Agent.CommandRecorded += OnAgentCommand;
     }
 
     public Task Ready => _ready.Task;
@@ -117,6 +121,34 @@ internal sealed class WebShellBridge : IDisposable
             state = e.State,
             message = e.Message,
         });
+    }
+
+    private void OnAgentData(AgentDataEvent e)
+    {
+        // Agent 本地终端（Claude Code）复用 ssh.data 通道，前端终端组件无需区分来源
+        PostEvent("ssh.data", new
+        {
+            connectionId = e.ConnectionId,
+            data = Convert.ToBase64String(e.Data),
+        });
+    }
+
+    private void OnAgentState(AgentStateEvent e)
+    {
+        if (e.State is "disconnected" or "failed")
+            CoreServices.Sftp.CloseConnection(e.ConnectionId);
+        PostEvent("ssh.state", new
+        {
+            connectionId = e.ConnectionId,
+            sessionId = e.SessionId,
+            state = e.State,
+            message = e.Message,
+        });
+    }
+
+    private void OnAgentCommand(AgentCommandRecord record)
+    {
+        PostEvent("agent.command", record);
     }
 
     private void OnSftpTransferEvent(SftpTransferInfo transfer)
@@ -369,6 +401,145 @@ internal sealed class WebShellBridge : IDisposable
                 return CoreServices.Sessions.ImportSshConfig(content);
             }
 
+            case "agent.open":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                Session session = CoreServices.Sessions.Get(sessionId)
+                    ?? throw new RpcException("E_NOT_FOUND", "会话不存在");
+                AgentSettings agentSettings = CoreServices.Settings.Get().Agent ?? new AgentSettings();
+                int cols = Int(p, "cols") ?? 120;
+                int rows = Int(p, "rows") ?? 36;
+                try
+                {
+                    AgentOpenResult result = CoreServices.Agent.Open(
+                        session, agentSettings.ClaudePath, agentSettings.ExtraArgs, cols, rows);
+                    return new
+                    {
+                        connectionId = result.ConnectionId,
+                        workspaceDir = result.WorkspaceDir,
+                        title = result.Title,
+                    };
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException)
+                {
+                    throw new RpcException("E_AGENT", ex.Message);
+                }
+            }
+
+            case "agent.history":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                int limit = Int(p, "limit") ?? 200;
+                try
+                {
+                    return new { records = CoreServices.Agent.GetHistory(sessionId, limit) };
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+            }
+
+            case "agent.clearHistory":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                try
+                {
+                    return new { ok = CoreServices.Agent.ClearHistory(sessionId) };
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+            }
+
+            case "agent.workspaceList":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                string? path = Str(p, "path");
+                try
+                {
+                    return await Task.Run(() => CoreServices.Agent.ListWorkspace(sessionId, path)).ConfigureAwait(true);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    throw new RpcException("E_NOT_FOUND", ex.Message);
+                }
+            }
+
+            case "agent.workspaceRead":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                string? path = Str(p, "path");
+                try
+                {
+                    return await Task.Run(() => CoreServices.Agent.ReadWorkspaceFile(sessionId, path)).ConfigureAwait(true);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    throw new RpcException("E_NOT_FOUND", ex.Message);
+                }
+            }
+
+            case "agent.revealWorkspace":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                string dir;
+                try
+                {
+                    dir = CoreServices.Agent.GetWorkspaceDirectory(sessionId);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+                if (!Directory.Exists(dir))
+                    throw new RpcException("E_NOT_FOUND", "AI 工作目录尚未创建");
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = false });
+                }
+                catch
+                {
+                    throw new RpcException("E_HOST", "无法打开资源管理器");
+                }
+                return new { ok = true };
+            }
+
+            case "agent.openWorkspaceFile":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                string path = Str(p, "path") ?? throw new RpcException("E_PARAM", "缺少 path");
+                string full;
+                try
+                {
+                    full = CoreServices.Agent.GetWorkspaceFilePath(sessionId, path);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+                if (!File.Exists(full))
+                    throw new RpcException("E_NOT_FOUND", "文件不存在或已被删除");
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(full) { UseShellExecute = true });
+                }
+                catch
+                {
+                    throw new RpcException("E_HOST", "无法用系统默认程序打开该文件");
+                }
+                return new { ok = true };
+            }
+
             case "ssh.connect":
             {
                 string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
@@ -388,7 +559,12 @@ internal sealed class WebShellBridge : IDisposable
                 string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
                 string? text = Str(p, "text");
                 if (text is not null)
-                    return new { ok = CoreServices.Ssh.WriteText(connectionId, text, Str(p, "encoding")) };
+                {
+                    string? encoding = Str(p, "encoding");
+                    bool ok = CoreServices.Ssh.WriteText(connectionId, text, encoding)
+                        || CoreServices.Agent.WriteText(connectionId, text, encoding);
+                    return new { ok };
+                }
                 string data = Str(p, "data") ?? "";
                 byte[] bytes;
                 try
@@ -399,7 +575,9 @@ internal sealed class WebShellBridge : IDisposable
                 {
                     throw new RpcException("E_PARAM", "data 不是合法 base64");
                 }
-                return new { ok = CoreServices.Ssh.Write(connectionId, bytes) };
+                bool written = CoreServices.Ssh.Write(connectionId, bytes)
+                    || CoreServices.Agent.Write(connectionId, bytes);
+                return new { ok = written };
             }
 
             case "ssh.resize":
@@ -407,21 +585,27 @@ internal sealed class WebShellBridge : IDisposable
                 string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
                 int cols = Int(p, "cols") ?? 0;
                 int rows = Int(p, "rows") ?? 0;
-                return new { ok = CoreServices.Ssh.Resize(connectionId, cols, rows) };
+                bool ok = CoreServices.Ssh.Resize(connectionId, cols, rows)
+                    || CoreServices.Agent.Resize(connectionId, cols, rows);
+                return new { ok };
             }
 
             case "ssh.ack":
             {
                 string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
                 long bytes = Long(p, "bytes") ?? 0;
-                return new { ok = CoreServices.Ssh.Acknowledge(connectionId, bytes) };
+                bool ok = CoreServices.Ssh.Acknowledge(connectionId, bytes)
+                    || CoreServices.Agent.Acknowledge(connectionId, bytes);
+                return new { ok };
             }
 
             case "ssh.disconnect":
             {
                 string connectionId = Str(p, "connectionId") ?? throw new RpcException("E_PARAM", "缺少 connectionId");
                 CoreServices.Sftp.CloseConnection(connectionId);
-                return new { ok = CoreServices.Ssh.Disconnect(connectionId) };
+                bool ok = CoreServices.Ssh.Disconnect(connectionId)
+                    || CoreServices.Agent.Disconnect(connectionId);
+                return new { ok };
             }
 
             case "ssh.hostKeyDecision":
@@ -826,6 +1010,9 @@ internal sealed class WebShellBridge : IDisposable
         CoreServices.Ssh.AuthPromptHandler = null;
         CoreServices.Sftp.TransferProgress -= OnSftpTransferEvent;
         CoreServices.Sftp.TransferCompleted -= OnSftpTransferEvent;
+        CoreServices.Agent.DataReceived -= OnAgentData;
+        CoreServices.Agent.StateChanged -= OnAgentState;
+        CoreServices.Agent.CommandRecorded -= OnAgentCommand;
         lock (_promptGate)
         {
             foreach (TaskCompletionSource<bool> tcs in _hostKeyPrompts.Values)

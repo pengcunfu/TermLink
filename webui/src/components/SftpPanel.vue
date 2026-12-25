@@ -7,6 +7,8 @@ import { useSftpStore, type SftpView } from '@/stores/sftp'
 import { useTerminalsStore } from '@/stores/terminals'
 import type { SftpEntry, SftpTransfer } from '@/bridge/contracts'
 
+const props = defineProps<{ embedded?: boolean }>()
+
 const terminals = useTerminalsStore()
 const sftp = useSftpStore()
 
@@ -410,11 +412,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside class="sftp-panel">
-    <div class="panel-head">
+  <aside class="sftp-panel" :class="{ embedded: props.embedded }">
+    <div v-if="!props.embedded" class="panel-head">
       <span class="panel-title">SFTP 文件</span>
       <span class="panel-host ellipsis" :title="activeTab?.title">{{ activeTab?.title ?? '' }}</span>
-      <button class="head-btn" title="关闭文件面板" @click="sftp.togglePanel()">
+      <button class="head-btn" title="关闭文件面板" @click="sftp.togglePanel('sftp')">
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
           <path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
         </svg>
@@ -578,6 +580,12 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--border-subtle);
   color: var(--text);
   font-size: 12px;
+}
+.sftp-panel.embedded {
+  width: 100%;
+  flex: 1;
+  border-left: none;
+  min-height: 0;
 }
 .panel-head {
   height: 34px;

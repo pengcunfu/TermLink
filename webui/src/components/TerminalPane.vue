@@ -309,6 +309,23 @@ function onWindowMouseDown(event: MouseEvent) {
   if (menu.value && !(event.target as HTMLElement).closest('.term-menu')) menu.value = null
 }
 
+function stateTitle(state: Tab['state']): string {
+  if (props.tab.kind === 'agent') {
+    if (state === 'connecting') return '正在启动 Claude Code…'
+    if (state === 'failed') return 'Agent 启动失败'
+    return 'Claude Code 已退出'
+  }
+  return state === 'connecting' ? '正在连接…' : state === 'failed' ? '连接失败' : '连接已断开'
+}
+
+function reconnectLabel(): string {
+  return props.tab.kind === 'agent' ? '重新启动' : '重新连接'
+}
+
+function disconnectLabel(): string {
+  return props.tab.kind === 'agent' ? '结束 Agent' : '断开连接'
+}
+
 function menuAction(action: string) {
   menu.value = null
   if (!term) return
@@ -461,11 +478,11 @@ onBeforeUnmount(() => {
       <div class="state-card" :class="tab.state">
         <div v-if="tab.state === 'connecting'" class="spinner"></div>
         <div class="state-title">
-          {{ tab.state === 'connecting' ? '正在连接…' : tab.state === 'failed' ? '连接失败' : '连接已断开' }}
+          {{ stateTitle(tab.state) }}
         </div>
         <div v-if="tab.message" class="state-message">{{ tab.message }}</div>
         <div v-if="tab.state !== 'connecting'" class="state-actions">
-          <button class="state-btn primary" @click="terminals.reconnectTab(tab.id)">重新连接</button>
+          <button class="state-btn primary" @click="terminals.reconnectTab(tab.id)">{{ reconnectLabel() }}</button>
           <button class="state-btn" @click="terminals.closeTab(tab.id)">关闭标签</button>
         </div>
       </div>
@@ -478,8 +495,8 @@ onBeforeUnmount(() => {
       <button class="menu-item" @click="menuAction('search')">查找 <span>Ctrl+F</span></button>
       <button class="menu-item" @click="menuAction('clear')">清屏</button>
       <div class="menu-sep"></div>
-      <button v-if="tab.state === 'connected' || tab.state === 'connecting'" class="menu-item" @click="menuAction('disconnect')">断开连接</button>
-      <button v-else class="menu-item" @click="menuAction('reconnect')">重新连接</button>
+      <button v-if="tab.state === 'connected' || tab.state === 'connecting'" class="menu-item" @click="menuAction('disconnect')">{{ disconnectLabel() }}</button>
+      <button v-else class="menu-item" @click="menuAction('reconnect')">{{ reconnectLabel() }}</button>
     </div>
 
     <div class="resize-handle" title="拖动调整窗口大小" @mousedown="onResizeHandle"></div>

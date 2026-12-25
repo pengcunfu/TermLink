@@ -50,6 +50,7 @@ const defaultSettings: AppSettings = {
     logSessions: false,
   },
   security: { autoLockMinutes: 0, clearClipboard: false, clipboardClearSeconds: 30 },
+  agent: { claudePath: '', extraArgs: '' },
 }
 
 /** 普通浏览器里预览 UI 用的最小假数据后端。 */

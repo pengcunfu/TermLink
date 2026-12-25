@@ -14,6 +14,7 @@ export interface SessionPreset {
 
 const emit = defineEmits<{
   connect: [session: Session]
+  agent: [session: Session]
   edit: [session: Session]
   new: [preset?: SessionPreset]
 }>()
@@ -194,6 +195,11 @@ async function onImport() {
             </div>
             <span class="row-actions">
               <button class="mini-btn" title="连接" @click.stop="emit('connect', session)">▶</button>
+              <button class="mini-btn agent-btn" title="AI 运维（Claude Code）" @click.stop="emit('agent', session)">
+                <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 1.5l1.7 4.3 4.3 1.7-4.3 1.7L8 13.5 6.3 9.2 2 7.5l4.3-1.7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+                </svg>
+              </button>
               <button class="mini-btn" title="编辑" @click.stop="emit('edit', session)">✎</button>
               <button class="mini-btn" title="复制会话" @click.stop="onDuplicate(session)">⧉</button>
               <button class="mini-btn danger" title="删除会话" @click.stop="onDelete(session)">✕</button>
@@ -217,6 +223,11 @@ async function onImport() {
         </div>
         <span class="row-actions">
           <button class="mini-btn" title="连接" @click.stop="emit('connect', session)">▶</button>
+          <button class="mini-btn agent-btn" title="AI 运维（Claude Code）" @click.stop="emit('agent', session)">
+            <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 1.5l1.7 4.3 4.3 1.7-4.3 1.7L8 13.5 6.3 9.2 2 7.5l4.3-1.7z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+            </svg>
+          </button>
           <button class="mini-btn" title="编辑" @click.stop="emit('edit', session)">✎</button>
           <button class="mini-btn" title="复制会话" @click.stop="onDuplicate(session)">⧉</button>
           <button class="mini-btn danger" title="删除会话" @click.stop="onDelete(session)">✕</button>
@@ -405,6 +416,14 @@ async function onImport() {
 }
 .mini-btn.danger:hover {
   color: var(--red-text);
+}
+.mini-btn.agent-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.mini-btn.agent-btn:hover {
+  color: var(--purple);
 }
 .group-empty {
   padding: 2px 0 4px 38px;

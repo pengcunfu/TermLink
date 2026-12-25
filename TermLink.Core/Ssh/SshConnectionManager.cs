@@ -1,5 +1,6 @@
 using System.Text;
 using Renci.SshNet;
+using Renci.SshNet.Common;
 using TermLink.Core.KnownHosts;
 using TermLink.Core.Sessions;
 
@@ -124,6 +125,8 @@ public sealed class SshConnectionManager : IDisposable
         }
     }
 
+    internal bool HasConnection(string connectionId) => Find(connectionId) is not null;
+
     /// <summary>为已建立的 SSH 连接创建 SFTP 通道（由 SftpService 调用）。</summary>
     internal SftpClient CreateSftpClient(string connectionId)
     {
@@ -142,6 +145,40 @@ public sealed class SshConnectionManager : IDisposable
     internal void RaiseData(SshDataEvent e) => DataReceived?.Invoke(e);
 
     internal void RaiseState(SshStateEvent e) => StateChanged?.Invoke(e);
+
+    /// <summary>主机指纹校验：已信任直接放行，否则弹出确认（首次连接 / 指纹变化）。</summary>
+    internal bool VerifyHostKey(string connectionId, string realHost, int realPort, HostKeyEventArgs e)
+    {
+        string fingerprint = KnownHostsStore.ComputeFingerprint(e.HostKey);
+        string keyType = string.IsNullOrWhiteSpace(e.HostKeyName) ? "unknown" : e.HostKeyName;
+        HostKeyCheckResult check = KnownHosts.Check(realHost, realPort, keyType, fingerprint);
+
+        if (check.Verdict == HostKeyVerdict.Trusted)
+        {
+            e.CanTrust = true;
+            return true;
+        }
+
+        bool accept = AskHostKey(new HostKeyPromptRequest
+        {
+            ConnectionId = connectionId,
+            Host = realHost,
+            Port = realPort,
+            KeyType = keyType,
+            Fingerprint = fingerprint,
+            Verdict = check.Verdict == HostKeyVerdict.Changed ? "changed" : "unknown",
+            ExistingFingerprint = check.Existing?.Fingerprint,
+        });
+
+        if (accept)
+        {
+            KnownHosts.Trust(realHost, realPort, keyType, fingerprint, Convert.ToBase64String(e.HostKey));
+            e.CanTrust = true;
+            return true;
+        }
+        e.CanTrust = false;
+        return false;
+    }
 
     internal bool AskHostKey(HostKeyPromptRequest request)
     {

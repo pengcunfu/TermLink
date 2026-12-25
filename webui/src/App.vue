@@ -17,6 +17,8 @@ import SettingsDialog from '@/components/SettingsDialog.vue'
 import HostKeyDialog from '@/components/HostKeyDialog.vue'
 import AuthPromptDialog from '@/components/AuthPromptDialog.vue'
 import SftpPanel from '@/components/SftpPanel.vue'
+import AgentHistoryPanel from '@/components/AgentHistoryPanel.vue'
+import AgentWorkspacePanel from '@/components/AgentWorkspacePanel.vue'
 import type { SessionPreset } from '@/components/SessionSidebar.vue'
 
 const app = useAppStore()
@@ -65,6 +67,10 @@ function onConnect(session: Session) {
   terminals.openSession(session)
 }
 
+function onAgent(session: Session) {
+  terminals.openAgent(session)
+}
+
 function onSessionSaved(session: Session, connect: boolean) {
   if (connect) terminals.openSession(session)
 }
@@ -73,12 +79,17 @@ async function closeActiveTab() {
   const tab = terminals.activeTab
   if (!tab) return
   if (tab.state === 'connected' || tab.state === 'connecting') {
+    const isAgent = tab.kind === 'agent'
     try {
-      await ElMessageBox.confirm(`关闭「${tab.title}」将断开当前 SSH 连接。`, '关闭标签', {
-        confirmButtonText: '断开并关闭',
-        cancelButtonText: '取消',
-        type: 'warning',
-      })
+      await ElMessageBox.confirm(
+        isAgent ? `关闭「${tab.title}」将结束当前 Claude Code 会话。` : `关闭「${tab.title}」将断开当前 SSH 连接。`,
+        '关闭标签',
+        {
+          confirmButtonText: isAgent ? '结束并关闭' : '断开并关闭',
+          cancelButtonText: '取消',
+          type: 'warning',
+        },
+      )
     } catch {
       return
     }
@@ -136,6 +147,7 @@ async function importConfig() {
       <SessionSidebar
         v-if="sidebarOpen"
         @connect="onConnect"
+        @agent="onAgent"
         @edit="openEditSession"
         @new="openNewSession"
       />
@@ -182,7 +194,43 @@ async function importConfig() {
               </ul>
             </div>
           </div>
-          <SftpPanel v-show="sftp.visible" />
+          <aside v-if="sftp.visible" class="side-dock">
+            <div class="side-head">
+              <button class="side-tab" :class="{ active: sftp.activeTab === 'sftp' }" @click="sftp.activeTab = 'sftp'">
+                SFTP 文件
+              </button>
+              <button
+                class="side-tab"
+                :class="{ active: sftp.activeTab === 'history' }"
+                @click="sftp.activeTab = 'history'"
+              >
+                命令记录
+              </button>
+              <button
+                class="side-tab"
+                :class="{ active: sftp.activeTab === 'workspace' }"
+                @click="sftp.activeTab = 'workspace'"
+              >
+                工作目录
+              </button>
+              <span class="side-host ellipsis" :title="terminals.activeTab?.title">{{ terminals.activeTab?.title ?? '' }}</span>
+              <button class="side-close" title="关闭侧边栏" @click="sftp.visible = false">
+                <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                  <path d="M1 1l8 8M9 1l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+            <SftpPanel v-show="sftp.activeTab === 'sftp'" embedded />
+            <AgentHistoryPanel
+              v-show="sftp.activeTab === 'history'"
+              :session-id="terminals.activeTab?.sessionId ?? ''"
+            />
+            <AgentWorkspacePanel
+              v-show="sftp.activeTab === 'workspace'"
+              :session-id="terminals.activeTab?.sessionId ?? ''"
+              :active="sftp.activeTab === 'workspace'"
+            />
+          </aside>
         </div>
       </main>
     </div>
@@ -247,6 +295,78 @@ async function importConfig() {
 }
 .banner-btn:hover {
   background: var(--bg-hover);
+}
+.side-dock {
+  width: 360px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-sidebar);
+  border-left: 1px solid var(--border-subtle);
+}
+.side-head {
+  height: 34px;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 6px 0 4px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+.side-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 0 9px;
+  cursor: pointer;
+  position: relative;
+  white-space: nowrap;
+}
+.side-tab:hover {
+  color: var(--text);
+}
+.side-tab.active {
+  color: var(--text);
+  font-weight: 600;
+}
+.side-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent-text);
+  border-radius: 1px 1px 0 0;
+}
+.side-host {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  text-align: right;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 0 4px;
+}
+.side-close {
+  align-self: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.side-close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
 }
 .workspace {
   flex: 1;

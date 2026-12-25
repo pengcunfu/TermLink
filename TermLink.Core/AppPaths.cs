@@ -24,6 +24,8 @@ public static class AppPaths
 
     public static string KeysDirectory => Path.Combine(UserDataDirectory, "keys");
 
+    public static string AgentsDirectory => Path.Combine(UserDataDirectory, "agents");
+
     public static string BackupsDirectory => Path.Combine(UserDataDirectory, "backups");
 
     public static string LogDirectory => Path.Combine(LocalDataDirectory, "logs");

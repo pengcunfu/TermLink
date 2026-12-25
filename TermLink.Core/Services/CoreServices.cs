@@ -1,3 +1,4 @@
+using TermLink.Core.Agent;
 using TermLink.Core.KnownHosts;
 using TermLink.Core.Sessions;
 using TermLink.Core.Settings;
@@ -18,6 +19,7 @@ public static class CoreServices
     public static SshConnectionManager Ssh { get; private set; } = null!;
     public static SftpService Sftp { get; private set; } = null!;
     public static WindowStateStore WindowStates { get; private set; } = null!;
+    public static AgentTerminalManager Agent { get; private set; } = null!;
 
     public static void Initialize()
     {
@@ -29,10 +31,12 @@ public static class CoreServices
         Ssh = new SshConnectionManager(KnownHosts);
         Sftp = new SftpService(Ssh);
         WindowStates = new WindowStateStore();
+        Agent = new AgentTerminalManager(Ssh, Sessions, Vault, Sftp);
     }
 
     public static void Shutdown()
     {
+        try { Agent?.Dispose(); } catch { }
         try { Sftp?.Dispose(); } catch { }
         try { Ssh?.Dispose(); } catch { }
     }

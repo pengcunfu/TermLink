@@ -14,13 +14,16 @@ const menu = ref<{ x: number; y: number; tabId: string } | null>(null)
 async function confirmClose(tabs: Tab[]): Promise<boolean> {
   const activeCount = tabs.filter((t) => t.state === 'connected' || t.state === 'connecting').length
   if (activeCount === 0) return true
-  const message =
-    tabs.length === 1
-      ? `关闭「${tabs[0].title}」将断开当前 SSH 连接。`
-      : `关闭 ${tabs.length} 个标签将断开其中 ${activeCount} 个活动 SSH 连接。`
+  const single = tabs.length === 1 ? tabs[0] : null
+  const singleIsAgent = single?.kind === 'agent'
+  const message = single
+    ? singleIsAgent
+      ? `关闭「${single.title}」将结束当前 Claude Code 会话。`
+      : `关闭「${single.title}」将断开当前 SSH 连接。`
+    : `关闭 ${tabs.length} 个标签将结束其中 ${activeCount} 个活动终端会话。`
   try {
-    await ElMessageBox.confirm(message, tabs.length === 1 ? '关闭标签' : '关闭标签', {
-      confirmButtonText: tabs.length === 1 ? '断开并关闭' : '全部断开并关闭',
+    await ElMessageBox.confirm(message, '关闭标签', {
+      confirmButtonText: single ? (singleIsAgent ? '结束并关闭' : '断开并关闭') : '全部断开并关闭',
       cancelButtonText: '取消',
       type: 'warning',
     })
@@ -55,6 +58,12 @@ const menuTabActive = computed(() => {
   return state === 'connected' || state === 'connecting'
 })
 
+const canOpenHistory = computed(() => !!terminals.activeTab)
+
+function toggleHistoryPanel() {
+  sftp.togglePanel('history')
+}
+
 function openMenu(tab: Tab, event: MouseEvent) {
   event.preventDefault()
   const width = 190
@@ -86,6 +95,14 @@ function runMenuAction(action: string) {
     case 'disconnect':
       terminals.disconnectTab(tab.id)
       break
+    case 'history':
+      terminals.setActive(tab.id)
+      sftp.showPanel('history')
+      break
+    case 'workspace':
+      terminals.setActive(tab.id)
+      sftp.showPanel('workspace')
+      break
     case 'close':
       void close(tab)
       break
@@ -105,6 +122,18 @@ function runMenuAction(action: string) {
 }
 
 function stateTitle(tab: Tab): string {
+  if (tab.kind === 'agent') {
+    switch (tab.state) {
+      case 'connected':
+        return 'Agent 运行中'
+      case 'connecting':
+        return '启动中…'
+      case 'failed':
+        return tab.message || 'Agent 启动失败'
+      default:
+        return tab.message || 'Claude Code 已退出'
+    }
+  }
   switch (tab.state) {
     case 'connected':
       return '已连接'
@@ -134,13 +163,14 @@ onBeforeUnmount(() => {
       v-for="(tab, index) in terminals.tabs"
       :key="tab.id"
       class="tab"
-      :class="{ active: tab.id === terminals.activeTabId }"
+      :class="{ active: tab.id === terminals.activeTabId, agent: tab.kind === 'agent' }"
       :title="stateTitle(tab)"
       @click="terminals.setActive(tab.id)"
       @mousedown.middle.prevent="close(tab)"
       @contextmenu="openMenu(tab, $event)"
     >
       <span class="dot" :class="tab.state"></span>
+      <span v-if="tab.kind === 'agent'" class="tab-badge">AI</span>
       <span class="tab-title ellipsis">{{ tab.title }}</span>
       <button class="tab-close" title="关闭" @click.stop="close(tab)">
         <svg width="8" height="8" viewBox="0 0 10 10" aria-hidden="true">
@@ -153,21 +183,54 @@ onBeforeUnmount(() => {
         <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
       </svg>
     </button>
-    <button
-      class="tab-sftp"
-      :class="{ active: sftp.visible }"
-      title="显示/隐藏 SFTP 文件面板"
-      @click="sftp.togglePanel()"
-    >
-      <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h6.2c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2V4.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
-      </svg>
-      <span>SFTP</span>
-    </button>
+    <div class="tab-actions">
+      <button
+        class="tab-action"
+        :class="{ active: sftp.visible && sftp.activeTab === 'workspace' }"
+        :disabled="!canOpenHistory"
+        title="显示/隐藏 AI 工作目录文件"
+        @click="sftp.togglePanel('workspace')"
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h6.2c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2V4.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+        </svg>
+        <span>目录</span>
+      </button>
+      <button
+        class="tab-action"
+        :class="{ active: sftp.visible && sftp.activeTab === 'history' }"
+        :disabled="!canOpenHistory"
+        title="显示/隐藏当前会话的命令执行记录"
+        @click="toggleHistoryPanel"
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3" />
+          <path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>记录</span>
+      </button>
+      <button
+        class="tab-action"
+        :class="{ active: sftp.visible && sftp.activeTab === 'sftp' }"
+        title="显示/隐藏 SFTP 文件面板"
+        @click="sftp.togglePanel('sftp')"
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M1.5 4.2c0-.7.5-1.2 1.2-1.2h3l1.4 1.5h6.2c.7 0 1.2.5 1.2 1.2v6.1c0 .7-.5 1.2-1.2 1.2H2.7c-.7 0-1.2-.5-1.2-1.2V4.2z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+        </svg>
+        <span>SFTP</span>
+      </button>
+    </div>
 
     <div v-if="menu && menuTab" class="tab-menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop>
-      <button v-if="menuTabActive" class="menu-item" @click="runMenuAction('disconnect')">断开连接</button>
-      <button class="menu-item" @click="runMenuAction('reconnect')">重新连接</button>
+      <button v-if="menuTabActive" class="menu-item" @click="runMenuAction('disconnect')">
+        {{ menuTab?.kind === 'agent' ? '结束 Agent' : '断开连接' }}
+      </button>
+      <button class="menu-item" @click="runMenuAction('reconnect')">
+        {{ menuTab?.kind === 'agent' ? '重新启动' : '重新连接' }}
+      </button>
+      <button class="menu-item" @click="runMenuAction('history')">查看命令记录</button>
+      <button class="menu-item" @click="runMenuAction('workspace')">查看 AI 工作目录</button>
       <div class="menu-sep"></div>
       <button class="menu-item" @click="runMenuAction('close')">关闭</button>
       <button class="menu-item" :disabled="terminals.tabs.length < 2" @click="runMenuAction('closeOthers')">
@@ -261,6 +324,17 @@ onBeforeUnmount(() => {
   flex: 1;
   min-width: 0;
 }
+.tab-badge {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--purple) 26%, transparent);
+  color: var(--purple);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  letter-spacing: 0.3px;
+}
 .tab-close {
   width: 18px;
   height: 18px;
@@ -295,15 +369,22 @@ onBeforeUnmount(() => {
   background: var(--bg-hover);
   color: var(--text);
 }
-.tab-sftp {
+.tab-actions {
   margin-left: auto;
   position: sticky;
   right: 0;
   height: 100%;
+  display: flex;
+  align-items: stretch;
+  background: var(--bg-tab-bar);
+  flex-shrink: 0;
+}
+.tab-action {
+  height: 100%;
   padding: 0 10px;
   border: none;
   border-left: 1px solid var(--border-subtle);
-  background: var(--bg-tab-bar);
+  background: transparent;
   color: var(--tab-inactive-text);
   font-size: 11.5px;
   display: inline-flex;
@@ -312,13 +393,17 @@ onBeforeUnmount(() => {
   cursor: pointer;
   flex-shrink: 0;
 }
-.tab-sftp:hover {
+.tab-action:hover:not(:disabled) {
   background: var(--bg-hover);
   color: var(--text);
 }
-.tab-sftp.active {
+.tab-action.active {
   color: var(--accent-text);
   background: var(--bg-editor);
+}
+.tab-action:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .tab-menu {
   position: fixed;

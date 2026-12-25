@@ -28,12 +28,18 @@ export interface SecuritySettings {
   clipboardClearSeconds: number
 }
 
+export interface AgentSettings {
+  claudePath: string
+  extraArgs: string
+}
+
 export interface AppSettings {
   theme: 'dark' | 'light'
   language: string
   terminal: TerminalSettings
   behavior: BehaviorSettings
   security: SecuritySettings
+  agent: AgentSettings
 }
 
 export interface AuthConfig {
@@ -163,6 +169,47 @@ export interface AuthPrompt {
   prompts: AuthPromptItem[]
 }
 
+export interface AgentCommandRecord {
+  id: string
+  sessionId: string
+  action: 'exec' | 'upload' | 'download'
+  time: number
+  durationMs: number
+  command?: string | null
+  localPath?: string | null
+  remotePath?: string | null
+  exitCode?: number | null
+  ok: boolean
+  stdout?: string | null
+  stderr?: string | null
+  error?: string | null
+}
+
+export interface AgentWorkspaceEntry {
+  name: string
+  path: string
+  isDirectory: boolean
+  size: number
+  modified: number
+}
+
+export interface AgentWorkspaceListing {
+  workspaceDir: string
+  path: string
+  exists: boolean
+  entries: AgentWorkspaceEntry[]
+}
+
+export interface AgentWorkspaceFile {
+  path: string
+  fullPath: string
+  size: number
+  modified: number
+  binary: boolean
+  truncated: boolean
+  content: string
+}
+
 export interface SftpEntry {
   name: string
   path: string
@@ -222,6 +269,16 @@ export interface MethodMap {
   'group.save': { params: { group: SessionGroup }; result: { group: SessionGroup } }
   'group.delete': { params: { id: string }; result: { ok: boolean } }
   'session.importSshConfig': { params: { content?: string; path?: string }; result: ImportSshConfigResult }
+  'agent.open': {
+    params: { sessionId: string; cols?: number; rows?: number }
+    result: { connectionId: string; workspaceDir: string; title: string }
+  }
+  'agent.history': { params: { sessionId: string; limit?: number }; result: { records: AgentCommandRecord[] } }
+  'agent.clearHistory': { params: { sessionId: string }; result: { ok: boolean } }
+  'agent.workspaceList': { params: { sessionId: string; path?: string }; result: AgentWorkspaceListing }
+  'agent.workspaceRead': { params: { sessionId: string; path: string }; result: AgentWorkspaceFile }
+  'agent.revealWorkspace': { params: { sessionId: string }; result: { ok: boolean } }
+  'agent.openWorkspaceFile': { params: { sessionId: string; path: string }; result: { ok: boolean } }
   'ssh.connect': { params: { sessionId: string; cols?: number; rows?: number }; result: { connectionId: string } }
   'ssh.write': {
     params: { connectionId: string; text?: string; data?: string; encoding?: string }
@@ -286,4 +343,5 @@ export interface EventMap {
   'window.closeRequested': { activeCount: number }
   'sftp.progress': SftpTransfer
   'sftp.transferDone': SftpTransfer
+  'agent.command': AgentCommandRecord
 }

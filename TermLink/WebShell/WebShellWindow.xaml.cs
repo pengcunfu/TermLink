@@ -319,7 +319,7 @@ public partial class WebShellWindow : Window
 
         if (!_closeConfirmed && _bridge?.IsReady == true)
         {
-            int activeCount = CoreServices.Ssh.ActiveCount;
+            int activeCount = CoreServices.Ssh.ActiveCount + CoreServices.Agent.ActiveCount;
             if (activeCount > 0)
             {
                 e.Cancel = true;

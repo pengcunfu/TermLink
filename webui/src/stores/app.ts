@@ -23,6 +23,7 @@ export function defaultSettings(): AppSettings {
       logSessions: false,
     },
     security: { autoLockMinutes: 0, clearClipboard: false, clipboardClearSeconds: 30 },
+    agent: { claudePath: '', extraArgs: '' },
   }
 }
 

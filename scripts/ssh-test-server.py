@@ -7,6 +7,8 @@
     - 密码认证；首次连接返回随机生成的主机密钥（每次启动指纹不同）
     - 打开 shell 后先输出欢迎语，之后把收到的每段输入原样回显（加 ECHO: 前缀）
     - 收到包含 exit-test 的输入后关闭会话
+    - 支持 exec 通道（供 AI Agent 远程执行测试）：输出 `EXEC:<command>`，命令含 fail 时退出码 2，
+      含 stderr 时额外输出 `EXEC-ERR` 到标准错误
     - 提供 SFTP 子系统，根目录映射到进程启动时创建的临时目录（退出时清理）
 """
 
@@ -158,6 +160,9 @@ class TestServer(paramiko.ServerInterface):
         self.username = username
         self.password = password
         self.shell_event = shell_event
+        self.request_event = threading.Event()
+        self.request_kind = ""
+        self.exec_command = ""
 
     def check_auth_password(self, username, password):
         if username == self.username and password == self.password:
@@ -177,6 +182,14 @@ class TestServer(paramiko.ServerInterface):
 
     def check_channel_shell_request(self, channel):
         self.shell_event.set()
+        self.request_kind = "shell"
+        self.request_event.set()
+        return True
+
+    def check_channel_exec_request(self, channel, command):
+        self.exec_command = command.decode("utf-8", "replace") if isinstance(command, bytes) else str(command)
+        self.request_kind = "exec"
+        self.request_event.set()
         return True
 
     def check_channel_window_change_request(self, channel, width, height, pixelwidth, pixelheight):
@@ -194,7 +207,15 @@ def handle_client(client, host_key, args):
         channel = transport.accept(20)
         if channel is None:
             return
-        if not shell_event.wait(10):
+        if not server.request_event.wait(10):
+            return
+        if server.request_kind == "exec":
+            command = server.exec_command
+            channel.sendall(f"EXEC:{command}\n".encode("utf-8"))
+            if "stderr" in command:
+                channel.sendall_stderr(b"EXEC-ERR\n")
+            channel.send_exit_status(2 if "fail" in command else 0)
+            channel.close()
             return
         channel.sendall(b"Welcome to TermLink test SSH\r\n")
         while True:
