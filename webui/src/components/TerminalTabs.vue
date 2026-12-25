@@ -103,6 +103,10 @@ function runMenuAction(action: string) {
       terminals.setActive(tab.id)
       sftp.showPanel('workspace')
       break
+    case 'monitor':
+      terminals.setActive(tab.id)
+      sftp.showPanel('monitor')
+      break
     case 'close':
       void close(tab)
       break
@@ -186,6 +190,18 @@ onBeforeUnmount(() => {
     <div class="tab-actions">
       <button
         class="tab-action"
+        :class="{ active: sftp.visible && sftp.activeTab === 'monitor' }"
+        :disabled="!canOpenHistory"
+        title="显示/隐藏服务器监控（负载、CPU、内存、磁盘、网络、进程）"
+        @click="sftp.togglePanel('monitor')"
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M1.5 8.5h2.6l1.7-4.2 2.4 7.4 1.7-4.2h3.6" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>监控</span>
+      </button>
+      <button
+        class="tab-action"
         :class="{ active: sftp.visible && sftp.activeTab === 'workspace' }"
         :disabled="!canOpenHistory"
         title="显示/隐藏 AI 工作目录文件"
@@ -231,6 +247,7 @@ onBeforeUnmount(() => {
       </button>
       <button class="menu-item" @click="runMenuAction('history')">查看命令记录</button>
       <button class="menu-item" @click="runMenuAction('workspace')">查看 AI 工作目录</button>
+      <button class="menu-item" @click="runMenuAction('monitor')">查看服务器监控</button>
       <div class="menu-sep"></div>
       <button class="menu-item" @click="runMenuAction('close')">关闭</button>
       <button class="menu-item" :disabled="terminals.tabs.length < 2" @click="runMenuAction('closeOthers')">

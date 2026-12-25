@@ -44,7 +44,7 @@ function createView(): SftpView {
 export const useSftpStore = defineStore('sftp', {
   state: () => ({
     visible: true,
-    activeTab: 'sftp' as 'sftp' | 'history' | 'workspace',
+    activeTab: 'sftp' as 'sftp' | 'history' | 'workspace' | 'monitor',
     views: {} as Record<string, SftpView>,
     transfers: [] as SftpTransfer[],
     speeds: {} as Record<string, number>,
@@ -95,7 +95,7 @@ export const useSftpStore = defineStore('sftp', {
       }
     },
 
-    togglePanel(tab: 'sftp' | 'history' | 'workspace' = 'sftp') {
+    togglePanel(tab: 'sftp' | 'history' | 'workspace' | 'monitor' = 'sftp') {
       if (this.visible && this.activeTab === tab) {
         this.visible = false
         return
@@ -104,7 +104,7 @@ export const useSftpStore = defineStore('sftp', {
       this.activeTab = tab
     },
 
-    showPanel(tab: 'sftp' | 'history' | 'workspace') {
+    showPanel(tab: 'sftp' | 'history' | 'workspace' | 'monitor') {
       this.visible = true
       this.activeTab = tab
     },

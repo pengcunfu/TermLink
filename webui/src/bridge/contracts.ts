@@ -217,6 +217,49 @@ export interface AgentWorkspaceFile {
   content: string
 }
 
+export interface ServerMetrics {
+  hostName: string
+  os: string
+  kernel: string
+  cpuCores: number
+  uptimeSeconds: number
+  load1: number
+  load5: number
+  load15: number
+  cpuUsagePercent: number
+  memTotalBytes: number
+  memAvailableBytes: number
+  memUsedBytes: number
+  swapTotalBytes: number
+  swapUsedBytes: number
+  disks: ServerDiskUsage[]
+  netRxBytes: number
+  netTxBytes: number
+  netRxBps: number
+  netTxBps: number
+  processCount: number
+  processes: ServerProcessInfo[]
+  collectedAt: number
+}
+
+export interface ServerDiskUsage {
+  fileSystem: string
+  mountPoint: string
+  totalBytes: number
+  usedBytes: number
+  usagePercent: number
+}
+
+export interface ServerProcessInfo {
+  pid: number
+  user: string
+  cpuPercent: number
+  memPercent: number
+  rssBytes: number
+  command: string
+  args: string
+}
+
 export interface SftpEntry {
   name: string
   path: string
@@ -287,6 +330,7 @@ export interface MethodMap {
   'agent.workspaceImage': { params: { sessionId: string; path: string }; result: AgentWorkspaceImage }
   'agent.revealWorkspace': { params: { sessionId: string }; result: { ok: boolean } }
   'agent.openWorkspaceFile': { params: { sessionId: string; path: string }; result: { ok: boolean } }
+  'monitor.collect': { params: { sessionId: string }; result: ServerMetrics }
   'ssh.connect': { params: { sessionId: string; cols?: number; rows?: number }; result: { connectionId: string } }
   'ssh.write': {
     params: { connectionId: string; text?: string; data?: string; encoding?: string }

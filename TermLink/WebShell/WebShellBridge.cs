@@ -355,7 +355,10 @@ internal sealed class WebShellBridge : IDisposable
                 Session? existing = CoreServices.Sessions.Get(id);
                 bool removed = CoreServices.Sessions.Delete(id);
                 if (removed && existing is not null)
+                {
+                    CoreServices.Monitor.Close(id);
                     CleanupUnusedSecrets(existing);
+                }
                 return new { ok = removed };
             }
 
@@ -556,6 +559,23 @@ internal sealed class WebShellBridge : IDisposable
                     throw new RpcException("E_HOST", "无法用系统默认程序打开该文件");
                 }
                 return new { ok = true };
+            }
+
+            case "monitor.collect":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                try
+                {
+                    return await CoreServices.Monitor.CollectAsync(sessionId).ConfigureAwait(true);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+                {
+                    throw new RpcException("E_MONITOR", ex.Message);
+                }
             }
 
             case "ssh.connect":

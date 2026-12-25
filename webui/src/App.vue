@@ -19,6 +19,7 @@ import AuthPromptDialog from '@/components/AuthPromptDialog.vue'
 import SftpPanel from '@/components/SftpPanel.vue'
 import AgentHistoryPanel from '@/components/AgentHistoryPanel.vue'
 import AgentWorkspacePanel from '@/components/AgentWorkspacePanel.vue'
+import ServerMonitorPanel from '@/components/ServerMonitorPanel.vue'
 import type { SessionPreset } from '@/components/SessionSidebar.vue'
 
 const app = useAppStore()
@@ -213,6 +214,13 @@ async function importConfig() {
               >
                 工作目录
               </button>
+              <button
+                class="side-tab"
+                :class="{ active: sftp.activeTab === 'monitor' }"
+                @click="sftp.activeTab = 'monitor'"
+              >
+                监控
+              </button>
               <span class="side-host ellipsis" :title="terminals.activeTab?.title">{{ terminals.activeTab?.title ?? '' }}</span>
               <button class="side-close" title="关闭侧边栏" @click="sftp.visible = false">
                 <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
@@ -229,6 +237,11 @@ async function importConfig() {
               v-show="sftp.activeTab === 'workspace'"
               :session-id="terminals.activeTab?.sessionId ?? ''"
               :active="sftp.activeTab === 'workspace'"
+            />
+            <ServerMonitorPanel
+              v-show="sftp.activeTab === 'monitor'"
+              :session-id="terminals.activeTab?.sessionId ?? ''"
+              :active="sftp.activeTab === 'monitor' && sftp.visible"
             />
           </aside>
         </div>
