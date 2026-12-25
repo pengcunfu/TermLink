@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { rpc } from '@/bridge/rpc'
 import type { AgentCommandRecord, AgentWorkspaceEntry, AgentWorkspaceFile, AgentWorkspaceListing } from '@/bridge/contracts'
 import { errorMessage } from '@/stores/app'
+
+marked.setOptions({ gfm: true, breaks: false })
 
 const props = defineProps<{ sessionId: string; active: boolean }>()
 
@@ -16,9 +20,12 @@ const selectedPath = ref<string | null>(null)
 const file = ref<AgentWorkspaceFile | null>(null)
 const fileLoading = ref(false)
 const fileError = ref('')
+const mdMode = ref<'rendered' | 'source'>('rendered')
+const markdownEl = ref<HTMLDivElement>()
 
 let loadSeq = 0
 let fileSeq = 0
+let hydrateSeq = 0
 let pollTimer = 0
 let commandTimer = 0
 let lastSessionId = ''
@@ -27,6 +34,122 @@ let unsubscribe: (() => void) | null = null
 const isRoot = computed(() => currentPath.value === '')
 const currentDisplay = computed(() => (currentPath.value ? `/ ${currentPath.value.split('/').join(' / ')}` : '/'))
 const workspaceExists = computed(() => !!listing.value?.exists)
+const isMarkdown = computed(() => isMarkdownPath(selectedPath.value ?? ''))
+const renderedHtml = computed(() => {
+  if (!file.value || file.value.binary || !isMarkdown.value || mdMode.value !== 'rendered') return ''
+  try {
+    const html = marked.parse(file.value.content, { async: false, gfm: true, breaks: false }) as string
+    return DOMPurify.sanitize(html, { ADD_ATTR: ['id'] })
+  } catch {
+    return ''
+  }
+})
+
+function isMarkdownPath(path: string): boolean {
+  const lower = path.toLowerCase()
+  return lower.endsWith('.md') || lower.endsWith('.markdown') || lower.endsWith('.mdown') || lower.endsWith('.mkd')
+}
+
+function resolveRelativePath(basePath: string, ref: string): string | null {
+  let target = ref.trim()
+  if (!target) return null
+  if (target.startsWith('<') && target.endsWith('>')) target = target.slice(1, -1)
+  const withoutFragment = target.split('#')[0].split('?')[0]
+  if (!withoutFragment) return null
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(withoutFragment)
+  } catch {
+    decoded = withoutFragment
+  }
+  if (decoded.includes('\0')) return null
+  const parts = basePath.split('/').slice(0, -1)
+  for (const segment of decoded.replace(/\\/g, '/').split('/')) {
+    if (!segment || segment === '.') continue
+    if (segment === '..') {
+      if (parts.length === 0) return null
+      parts.pop()
+      continue
+    }
+    parts.push(segment)
+  }
+  return parts.length > 0 ? parts.join('/') : null
+}
+
+function replaceBrokenImage(img: HTMLImageElement, rawSrc: string) {
+  const span = document.createElement('span')
+  span.className = 'img-missing'
+  span.textContent = `[图片: ${img.alt || rawSrc}]`
+  img.replaceWith(span)
+}
+
+async function hydrateMarkdownImages() {
+  const root = markdownEl.value
+  const currentFile = file.value
+  if (!root || !currentFile || mdMode.value !== 'rendered') return
+  const seq = ++hydrateSeq
+  const images = Array.from(root.querySelectorAll('img'))
+  for (const img of images) {
+    const rawSrc = img.getAttribute('src') ?? ''
+    if (!rawSrc) continue
+    if (/^(https?:|data:)/i.test(rawSrc)) continue
+    if (/^[a-z][a-z0-9+.-]*:/i.test(rawSrc)) {
+      replaceBrokenImage(img, rawSrc)
+      continue
+    }
+    const resolved = resolveRelativePath(currentFile.path, rawSrc)
+    if (!resolved) {
+      replaceBrokenImage(img, rawSrc)
+      continue
+    }
+    try {
+      const res = await rpc.invoke('agent.workspaceImage', { sessionId: props.sessionId, path: resolved })
+      if (seq !== hydrateSeq) return
+      img.src = `data:${res.mime};base64,${res.base64}`
+    } catch {
+      if (seq !== hydrateSeq) return
+      replaceBrokenImage(img, rawSrc)
+    }
+  }
+}
+
+function onMarkdownClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  const anchor = target?.closest('a')
+  if (!anchor || !file.value) return
+  const href = anchor.getAttribute('href') ?? ''
+  if (!href) return
+  event.preventDefault()
+  if (href.startsWith('#')) {
+    let id = href.slice(1)
+    try {
+      id = decodeURIComponent(id)
+    } catch {
+      // 保留原始 id
+    }
+    const el = id ? markdownEl.value?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`) : null
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  if (/^(https?:|mailto:)/i.test(href)) {
+    void rpc.invoke('app.openExternal', { url: href }).catch(() => {})
+    return
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return
+  const resolved = resolveRelativePath(file.value.path, href)
+  if (!resolved) return
+  const dirEntry = listing.value?.entries.find((e) => e.path === resolved && e.isDirectory)
+  if (dirEntry) {
+    selectEntry(dirEntry)
+    return
+  }
+  selectedPath.value = resolved
+  file.value = null
+  fileError.value = ''
+  fileLoading.value = false
+  mdMode.value = 'rendered'
+  void openFile(resolved)
+}
 
 async function loadListing(showLoading = true) {
   const sid = props.sessionId
@@ -93,6 +216,7 @@ function selectEntry(entry: AgentWorkspaceEntry) {
   selectedPath.value = entry.path
   file.value = null
   fileError.value = ''
+  mdMode.value = 'rendered'
   void openFile(entry.path)
 }
 
@@ -101,6 +225,7 @@ function closeFile() {
   file.value = null
   fileError.value = ''
   fileLoading.value = false
+  mdMode.value = 'rendered'
   fileSeq++
   void loadListing(false)
 }
@@ -182,6 +307,11 @@ function formatSize(bytes: number): string {
   return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`
 }
 
+watch(renderedHtml, async () => {
+  await nextTick()
+  void hydrateMarkdownImages()
+})
+
 watch(
   () => props.sessionId,
   (sid) => {
@@ -248,8 +378,16 @@ onBeforeUnmount(() => {
         <button class="back-btn" title="返回文件列表" @click="closeFile">←</button>
         <span class="file-name ellipsis" :title="selectedPath">{{ baseName(selectedPath) }}</span>
         <span v-if="file" class="file-meta">{{ formatSize(file.size) }}</span>
-        <button class="mini-btn" title="复制文件内容" :disabled="!file?.content" @click="copyContent">复制</button>
+        <button v-if="!isMarkdown" class="mini-btn" title="复制文件内容" :disabled="!file?.content" @click="copyContent">复制</button>
         <button class="mini-btn" title="用系统默认程序打开" @click="openExternal">打开</button>
+      </div>
+      <div v-if="isMarkdown && file && !file.binary && !fileError" class="md-bar">
+        <div class="md-switch">
+          <button class="md-switch-btn" :class="{ active: mdMode === 'rendered' }" @click="mdMode = 'rendered'">渲染</button>
+          <button class="md-switch-btn" :class="{ active: mdMode === 'source' }" @click="mdMode = 'source'">源码</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="mini-btn" title="复制 Markdown 源内容" :disabled="!file?.content" @click="copyContent">复制</button>
       </div>
       <div class="preview-body">
         <div v-if="fileLoading && !file" class="empty">加载中…</div>
@@ -265,7 +403,8 @@ onBeforeUnmount(() => {
             <p>二进制文件，无法以文本方式预览</p>
             <p class="empty-sub">文件大小 {{ formatSize(file.size) }}，可点击右上角「打开」用系统默认程序查看。</p>
           </div>
-          <pre v-else class="preview selectable">{{ file.content }}</pre>
+          <pre v-else-if="!isMarkdown || mdMode === 'source'" class="preview selectable">{{ file.content }}</pre>
+          <div v-else ref="markdownEl" class="markdown-body selectable" v-html="renderedHtml" @click="onMarkdownClick"></div>
         </template>
       </div>
     </template>
@@ -540,5 +679,210 @@ onBeforeUnmount(() => {
   white-space: pre;
   tab-size: 4;
   user-select: text;
+}
+.md-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+  flex-shrink: 0;
+}
+.md-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.md-switch-btn {
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.md-switch-btn + .md-switch-btn {
+  border-left: 1px solid var(--border);
+}
+.md-switch-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.md-switch-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.markdown-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px 16px;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.7;
+  word-break: break-word;
+  user-select: text;
+}
+.markdown-body :deep(h1),
+.markdown-body :deep(h2),
+.markdown-body :deep(h3),
+.markdown-body :deep(h4),
+.markdown-body :deep(h5),
+.markdown-body :deep(h6) {
+  margin: 14px 0 8px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+.markdown-body :deep(h1) {
+  font-size: 18px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.markdown-body :deep(h2) {
+  font-size: 15.5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.markdown-body :deep(h3) {
+  font-size: 14px;
+}
+.markdown-body :deep(h4) {
+  font-size: 13px;
+}
+.markdown-body :deep(h5),
+.markdown-body :deep(h6) {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.markdown-body :deep(h1:first-child),
+.markdown-body :deep(h2:first-child),
+.markdown-body :deep(h3:first-child),
+.markdown-body :deep(p:first-child),
+.markdown-body :deep(ul:first-child),
+.markdown-body :deep(ol:first-child),
+.markdown-body :deep(blockquote:first-child),
+.markdown-body :deep(pre:first-child),
+.markdown-body :deep(table:first-child) {
+  margin-top: 0;
+}
+.markdown-body :deep(h1:last-child),
+.markdown-body :deep(h2:last-child),
+.markdown-body :deep(h3:last-child),
+.markdown-body :deep(p:last-child),
+.markdown-body :deep(ul:last-child),
+.markdown-body :deep(ol:last-child),
+.markdown-body :deep(blockquote:last-child),
+.markdown-body :deep(pre:last-child),
+.markdown-body :deep(table:last-child) {
+  margin-bottom: 0;
+}
+.markdown-body :deep(p) {
+  margin: 0 0 10px;
+}
+.markdown-body :deep(a) {
+  color: var(--accent-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.markdown-body :deep(a:hover) {
+  text-decoration: underline;
+}
+.markdown-body :deep(ul),
+.markdown-body :deep(ol) {
+  margin: 0 0 10px;
+  padding-left: 20px;
+}
+.markdown-body :deep(li) {
+  margin: 2px 0;
+}
+.markdown-body :deep(li > p) {
+  margin: 0 0 4px;
+}
+.markdown-body :deep(li:has(> input[type='checkbox'])) {
+  list-style: none;
+  margin-left: -18px;
+}
+.markdown-body :deep(input[type='checkbox']) {
+  margin: 0 5px 0 0;
+  vertical-align: -1px;
+  accent-color: var(--accent);
+}
+.markdown-body :deep(blockquote) {
+  margin: 0 0 10px;
+  padding: 4px 10px;
+  border-left: 3px solid var(--accent-border);
+  background: color-mix(in srgb, var(--accent-text) 7%, transparent);
+  color: var(--text-dim);
+  border-radius: 0 4px 4px 0;
+}
+.markdown-body :deep(blockquote > :last-child) {
+  margin-bottom: 0;
+}
+.markdown-body :deep(code) {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-panel-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.markdown-body :deep(pre) {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--bg-panel-2);
+  line-height: 1.55;
+}
+.markdown-body :deep(pre code) {
+  padding: 0;
+  background: transparent;
+  font-size: 11.5px;
+  white-space: pre;
+}
+.markdown-body :deep(table) {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 10px;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.markdown-body :deep(th),
+.markdown-body :deep(td) {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.markdown-body :deep(th) {
+  background: var(--bg-panel-2);
+  font-weight: 600;
+}
+.markdown-body :deep(tr:nth-child(even) td) {
+  background: color-mix(in srgb, var(--bg-panel-2) 45%, transparent);
+}
+.markdown-body :deep(hr) {
+  margin: 12px 0;
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+}
+.markdown-body :deep(img) {
+  max-width: 100%;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.markdown-body :deep(.img-missing) {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
 }
 </style>

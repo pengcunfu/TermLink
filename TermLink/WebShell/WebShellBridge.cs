@@ -489,6 +489,24 @@ internal sealed class WebShellBridge : IDisposable
                 }
             }
 
+            case "agent.workspaceImage":
+            {
+                string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");
+                string? path = Str(p, "path");
+                try
+                {
+                    return await Task.Run(() => CoreServices.Agent.ReadWorkspaceImage(sessionId, path)).ConfigureAwait(true);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new RpcException("E_PARAM", ex.Message);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    throw new RpcException("E_NOT_FOUND", ex.Message);
+                }
+            }
+
             case "agent.revealWorkspace":
             {
                 string sessionId = Str(p, "sessionId") ?? throw new RpcException("E_PARAM", "缺少 sessionId");

@@ -356,6 +356,16 @@ public class AgentTests
         Assert.True(binary.Binary);
         Assert.Equal("", binary.Content);
 
+        byte[] pngBytes = { 0x89, 0x50, 0x4E, 0x47, 1, 2, 3 };
+        File.WriteAllBytes(Path.Combine(workspace, "logo.png"), pngBytes);
+        AgentWorkspaceImage image = manager.ReadWorkspaceImage(session.Id, "logo.png");
+        Assert.Equal("image/png", image.Mime);
+        Assert.Equal(pngBytes.Length, image.Size);
+        Assert.Equal(Convert.ToBase64String(pngBytes), image.Base64);
+        Assert.Throws<ArgumentException>(() => manager.ReadWorkspaceImage(session.Id, "CLAUDE.md"));
+        Assert.Throws<ArgumentException>(() => manager.ReadWorkspaceImage(session.Id, "../outside.png"));
+        Assert.Throws<InvalidOperationException>(() => manager.ReadWorkspaceImage(session.Id, "missing.png"));
+
         Assert.Throws<ArgumentException>(() => manager.ReadWorkspaceFile(session.Id, "../outside.txt"));
         Assert.Throws<ArgumentException>(() => manager.ListWorkspace(session.Id, ".."));
         Assert.Throws<ArgumentException>(() => manager.ListWorkspace("../evil"));

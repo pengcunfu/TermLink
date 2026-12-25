@@ -476,6 +476,52 @@ public sealed class AgentTerminalManager : IDisposable
         };
     }
 
+    /// <summary>读取 AI 工作目录下的图片文件并转为 base64（供 Markdown 内嵌图片预览，上限 4 MB）。</summary>
+    public AgentWorkspaceImage ReadWorkspaceImage(string sessionId, string? relativePath)
+    {
+        const long maxBytes = 4 * 1024 * 1024;
+        string root = ResolveWorkspaceDir(sessionId);
+        string rel = NormalizeRelativePath(relativePath);
+        if (rel.Length == 0)
+            throw new ArgumentException("缺少文件路径");
+        string? mime = ImageMime(rel);
+        if (mime is null)
+            throw new ArgumentException("仅支持预览常见图片格式（png、jpg、gif、webp、bmp、svg、ico）");
+        string full = ResolveWorkspaceChild(root, rel);
+        if (!Directory.Exists(root) || !File.Exists(full))
+            throw new InvalidOperationException("图片不存在或已被删除");
+        var info = new FileInfo(full);
+        if (info.Length > maxBytes)
+            throw new InvalidOperationException("图片过大，无法内嵌预览（上限 4 MB）");
+        try
+        {
+            byte[] data = File.ReadAllBytes(full);
+            return new AgentWorkspaceImage
+            {
+                Path = rel,
+                Mime = mime,
+                Size = data.Length,
+                Base64 = Convert.ToBase64String(data),
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException("无法读取图片：" + ex.Message);
+        }
+    }
+
+    private static string? ImageMime(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".bmp" => "image/bmp",
+        ".svg" => "image/svg+xml",
+        ".ico" => "image/x-icon",
+        _ => null,
+    };
+
     /// <summary>校验并返回工作目录内某个文件的完整路径（供宿主用系统默认程序打开）。</summary>
     public string GetWorkspaceFilePath(string sessionId, string relativePath)
     {

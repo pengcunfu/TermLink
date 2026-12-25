@@ -200,6 +200,13 @@ export interface AgentWorkspaceListing {
   entries: AgentWorkspaceEntry[]
 }
 
+export interface AgentWorkspaceImage {
+  path: string
+  mime: string
+  size: number
+  base64: string
+}
+
 export interface AgentWorkspaceFile {
   path: string
   fullPath: string
@@ -277,6 +284,7 @@ export interface MethodMap {
   'agent.clearHistory': { params: { sessionId: string }; result: { ok: boolean } }
   'agent.workspaceList': { params: { sessionId: string; path?: string }; result: AgentWorkspaceListing }
   'agent.workspaceRead': { params: { sessionId: string; path: string }; result: AgentWorkspaceFile }
+  'agent.workspaceImage': { params: { sessionId: string; path: string }; result: AgentWorkspaceImage }
   'agent.revealWorkspace': { params: { sessionId: string }; result: { ok: boolean } }
   'agent.openWorkspaceFile': { params: { sessionId: string; path: string }; result: { ok: boolean } }
   'ssh.connect': { params: { sessionId: string; cols?: number; rows?: number }; result: { connectionId: string } }

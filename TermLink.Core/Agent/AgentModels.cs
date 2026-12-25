@@ -73,6 +73,14 @@ public sealed class AgentWorkspaceFile
     public string Content { get; set; } = "";
 }
 
+public sealed class AgentWorkspaceImage
+{
+    public string Path { get; set; } = "";
+    public string Mime { get; set; } = "application/octet-stream";
+    public long Size { get; set; }
+    public string Base64 { get; set; } = "";
+}
+
 /// <summary>本地辅助脚本 termlink-remote.cmd 发往 TermLink 的请求。</summary>
 internal sealed class AgentPipeRequest
 {
